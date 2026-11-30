@@ -3,7 +3,7 @@
 The data in this repository and on Zenodo (the training windows in `data/training_windows.zip`, the split
 assignment in `windows/splits/`, the manual verification results in `validation/manual_verification_results.csv`,
 the knowledge base in `rag/knowledge_base/`, the heuristic results in `heuristics/results/`, the figure data in
-`figures/data/`, and the mined attacks on Zenodo, `mined_new_types.zip` and `label6_removed_due_to_label7_overlap.zip`) are licensed under the
+`figures/data/`, and the mined attacks on Zenodo, `mined_new_types.zip`) are licensed under the
 **Creative Commons Attribution 4.0 International licence (CC BY 4.0)**:
 https://creativecommons.org/licenses/by/4.0/
 

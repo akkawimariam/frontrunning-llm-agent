@@ -52,14 +52,15 @@ most 10 token transfers per non-role transaction (`rag/prompt_format.py`, `train
 
 ## Mined attacks (Zenodo)
 
-Available on Zenodo: [10.5281/zenodo.24691757](https://doi.org/10.5281/zenodo.24691757).
+Available on Zenodo: [10.5281/zenodo.24691756](https://doi.org/10.5281/zenodo.24691756).
 
-* `mined_new_types.zip` - the five mined front-running types of the unified dataset, 11,389 entries:
-  L3 mint sniping 1,515, L4 buy displacement 2,371, L5 auction reactive overbid 442,
-  L6 oracle displacement 5,643, L7 swap-funded back-run 1,418.
-* `label6_removed_due_to_label7_overlap.zip` - the 339 oracle displacements that were also accepted as swap-funded
-  back-runs and therefore assigned to L7. Adding them back gives the 5,982 L6 cases on which the heuristic analysis
-  (Section 3.4) and the manual verification sample were computed.
+`mined_new_types.zip` holds the five mined front-running types of the unified dataset, 11,389 entries:
+L3 mint sniping 1,515, L4 buy displacement 2,371, L5 auction reactive overbid 442,
+L6 oracle displacement 5,643, L7 swap-funded back-run 1,418.
+
+339 of the L7 attacks also satisfy the oracle-displacement definition. They were counted as L6 in the heuristic
+analysis (Section 3.4) and the manual verification sample (5,982 L6 cases) and assigned to L7 in the final
+dataset (`dataset/dedup_liquidation_classes.py`).
 
 Each entry has one schema, whose main fields are `hash, label, attacker, victim, attackTx, victimTx, profitTx,
 attacker_details, victim_details, oracle_details, profits_details, attacker_transactions, outOfGas`. Each

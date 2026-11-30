@@ -42,7 +42,7 @@ def fig6():
     l6, l7 = (_load(liq / f) for f in ("liquidation_oracle_displacement_aligned.json", "liquidation_atomic_sandwich_aligned.json"))
     if not all(x is not None for x in (l3, l4, l5, l6, l7)):
         return
-    removed = {str(r["attackTx"]).lower() for r in (_load(_paths.DATASET / "label6_removed_due_to_label7_overlap.json") or [])}
+    removed = {str(r["attackTx"]).lower() for r in (_load(_paths.DATASET / "l6_reassigned_to_l7.json") or [])}
     c4 = collections.Counter()
     for e in l4:
         cs = sorted({(t.get("rawContract") or {}).get("address", "").lower() for t in e["attacker_details"].get("token_transfers") or []

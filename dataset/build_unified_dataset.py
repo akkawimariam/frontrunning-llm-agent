@@ -13,7 +13,7 @@ Steps (each runs the original script unchanged):
              already dropped by mining/liq_align.py; buy displacement keeps at most five victims per transfer
              in the detector, MAX_VICTIMS_PER_TRANSFER = 5)
   dedup     a liquidation accepted by both liquidation detectors is assigned to the swap-funded back-run (L7):
-            the L6 entry is removed                                          -> label6_removed_due_to_label7_overlap.json
+            the L6 entry is removed                                          -> l6_reassigned_to_l7.json
   check     no transaction hash under two classes, no transaction in two roles of one entry
                                                                              -> unified_hash_overlap_report.json
 Expected totals: 212,605 entries; per class 3,039 / 196,691 / 1,486 / 1,515 / 2,371 / 442 / 5,643 / 1,418.

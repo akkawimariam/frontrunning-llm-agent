@@ -6,7 +6,7 @@ Events: 2- Mining liquidation cases/s1_events_output/raw_events.json = all 55,24
 Blocks: thesis not needed/liquidation_s2_blocks_output/blocks.zip (all txs + receipts of the scanned blocks).
 Groups (unit = liquidation event; a tx with several events counts each):
   L6 = events in the attack txs of liquidation_oracle_displacement_aligned.json minus the 339 removed for L7 overlap
-       (0- Datasets/label6_removed_due_to_label7_overlap.json) -> 5,643 cases
+       (l6_reassigned_to_l7.json) -> 5,643 cases
   L7 = events in the attack txs of liquidation_atomic_sandwich_aligned.json (1,418 cases)
   other = all remaining events; sub-group "other, Qin front-running" = other events whose block-state class in
        s2_5_output/health_factors.json is FRONT_RUNNING (already liquidatable one block earlier)
@@ -43,7 +43,7 @@ def main():
     ev = json.load(open(P2 / "s1_events_output/raw_events.json", encoding="utf-8"))
     hf = {(r["transactionHash"].lower(), r["logIndex"]): r["classification"] for r in json.load(open(P2 / "s2_5_output/health_factors.json", encoding="utf-8"))}
     l6 = {str(c["attackTx"]).lower() for c in json.load(open(P2 / "aligned_output/liquidation_oracle_displacement_aligned.json", encoding="utf-8"))}
-    rm = json.load(open(__import__("paths").DATASET / "label6_removed_due_to_label7_overlap.json", encoding="utf-8"))
+    rm = json.load(open(__import__("paths").DATASET / "l6_reassigned_to_l7.json", encoding="utf-8"))
     rm = rm if isinstance(rm, list) else rm.get("removed", rm.get("entries", []))
     l6 -= {str(r.get("attackTx") or r.get("hash")).lower() for r in rm}
     l7 = {str(c["attackTx"]).lower() for c in json.load(open(P2 / "aligned_output/liquidation_atomic_sandwich_aligned.json", encoding="utf-8"))}

@@ -8,7 +8,7 @@ hashes under Label 7. Label-7 entries are kept unchanged.
 
 Writes:
   - updated unified_dataset_all_8_labels.json (in place)
-  - label6_removed_due_to_label7_overlap.json  (full removed entries for restore)
+  - l6_reassigned_to_l7.json  (full removed entries for restore)
   - label6_vs_label7_dedup_audit.json
 """
 
@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Set
 SCRIPT_DIR = str(__import__('paths').DATASET)
 UNIFIED = os.path.join(SCRIPT_DIR, "unified_dataset_all_8_labels.json")
 REMOVED_ENTRIES = os.path.join(
-    SCRIPT_DIR, "label6_removed_due_to_label7_overlap.json"
+    SCRIPT_DIR, "l6_reassigned_to_l7.json"
 )
 AUDIT = os.path.join(SCRIPT_DIR, "label6_vs_label7_dedup_audit.json")
 

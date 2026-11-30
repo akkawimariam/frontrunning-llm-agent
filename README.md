@@ -81,7 +81,7 @@ Data and model files:
 python -c "import zipfile; zipfile.ZipFile('data/training_windows.zip').extractall('data')"
 ```
 
-The mined attacks are on Zenodo: [10.5281/zenodo.24691757](https://doi.org/10.5281/zenodo.24691757). The LoRA adapter will be released on Zenodo (DOI to be added); put the adapter files in
+The mined attacks are on Zenodo: [10.5281/zenodo.24691756](https://doi.org/10.5281/zenodo.24691756). The LoRA adapter will be released on Zenodo (DOI to be added); put the adapter files in
 `models/adapter/`. The trained role resolver is in `models/role_resolver/`.
 
 Everything a run writes (mining outputs, model generations, receipt caches, results, figures) goes to `work/`,
@@ -143,7 +143,7 @@ marked GPU need the base model and the adapter.
 | Final heuristic weights and analysis reports | `heuristics/results/` |
 | Role resolver | `models/role_resolver/` |
 | LoRA adapter (checkpoint 1,200) | Zenodo: [DOI to be added] |
-| Mined attacks of the five new types (11,389 entries) + the 339 L6 cases moved to L7 | Zenodo: [10.5281/zenodo.24691757](https://doi.org/10.5281/zenodo.24691757) |
+| Mined attacks of the five new types (11,389 entries) | Zenodo: [10.5281/zenodo.24691756](https://doi.org/10.5281/zenodo.24691756) |
 | Classic types L0-L2 | not redistributed: from Torres et al. and Zhang et al., merged by `dataset/build_unified_dataset.py` |
 
 ## Responsible use

@@ -79,7 +79,7 @@ def main():
 
     ev = json.load(open(P2 / "s1_events_output/raw_events.json", encoding="utf-8"))
     l6 = {str(c["attackTx"]).lower() for c in json.load(open(P2 / "aligned_output/liquidation_oracle_displacement_aligned.json", encoding="utf-8"))}
-    l6 -= {str(r["attackTx"]).lower() for r in json.load(open(__import__("paths").DATASET / "label6_removed_due_to_label7_overlap.json", encoding="utf-8"))}
+    l6 -= {str(r["attackTx"]).lower() for r in json.load(open(__import__("paths").DATASET / "l6_reassigned_to_l7.json", encoding="utf-8"))}
     l7 = {str(c["attackTx"]).lower() for c in json.load(open(P2 / "aligned_output/liquidation_atomic_sandwich_aligned.json", encoding="utf-8"))}
     by_block = collections.defaultdict(list)
     for e in ev:
