@@ -1,0 +1,91 @@
+{
+ "source": "evaluation/feedback_cycle_scores.py",
+ "replay": {
+  "1": {
+   "rules": 0,
+   "accuracy": 0.9333333333333333,
+   "false_alarms_benign": 52,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.14016172506738545
+  },
+  "2": {
+   "rules": 3,
+   "accuracy": 0.9403508771929825,
+   "false_alarms_benign": 35,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.09433962264150944
+  },
+  "3": {
+   "rules": 6,
+   "accuracy": 0.9442982456140351,
+   "false_alarms_benign": 26,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.07008086253369272
+  },
+  "4": {
+   "rules": 6,
+   "accuracy": 0.9442982456140351,
+   "false_alarms_benign": 26,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.07008086253369272
+  },
+  "5": {
+   "rules": 8,
+   "accuracy": 0.9447368421052632,
+   "false_alarms_benign": 25,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.0673854447439353
+  }
+ },
+ "live": {
+  "1": {
+   "rules": 8,
+   "accuracy": 0.9447368421052632,
+   "false_alarms_benign": 25,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.0673854447439353
+  },
+  "2": {
+   "rules": 10,
+   "accuracy": 0.9456140350877194,
+   "false_alarms_benign": 23,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.06199460916442048
+  },
+  "3": {
+   "rules": 14,
+   "accuracy": 0.9460526315789474,
+   "false_alarms_benign": 22,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.05929919137466307
+  },
+  "4": {
+   "rules": 17,
+   "accuracy": 0.9460526315789474,
+   "false_alarms_benign": 21,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.05660377358490566
+  },
+  "5": {
+   "rules": 18,
+   "accuracy": 0.9460526315789474,
+   "false_alarms_benign": 21,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.05660377358490566
+  },
+  "6": {
+   "rules": 22,
+   "accuracy": 0.9482456140350877,
+   "false_alarms_benign": 15,
+   "benign_windows": 371,
+   "false_alarm_rate": 0.04043126684636118
+  }
+ },
+ "final": {
+  "rules": 22,
+  "accuracy": 0.9482456140350877,
+  "false_alarms_benign": 15,
+  "benign_windows": 371,
+  "false_alarm_rate": 0.04043126684636118
+ }
+}

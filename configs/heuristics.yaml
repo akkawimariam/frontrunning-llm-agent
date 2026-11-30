@@ -1,0 +1,43 @@
+# Heuristic weight optimisation and Monte Carlo validation (Section 3.4.2). Reference values: the scripts in
+# heuristics/ hold the same constants (optimize_weights.py, weights_validation.py, hill_climbing.py).
+
+heuristics: 50                         # L0 7, L1 9, L2 6, L3/L4/L5/L6/L7 per the detector conditions
+split:
+  fractions: {train: 0.70, val: 0.15, test: 0.15}
+  method: stratified per label, shuffled with seed 42   # see NOTES: the paper says "chronologically"
+objective:
+  metric: macro_f1
+  confusion_penalty_weight: {within_displacement_family: 1.0, elsewhere: 0.2}   # family = {L0, L3, L4}
+  lambda_grid: [0.0, 0.5, 1.0, 2.0]
+  lambda_selected: 0.0                 # all values reached the same validation score; the smallest is kept
+search:
+  starts: [frequency, uniform, frequency_perturbed_15pct, random_0.1_1.0, random_0.05_1.5]
+  reduced_budget: {per_label_cap: 500, n_restarts: 2, max_iterations: 15, samples_per_iteration: 800}    # lambda sweep, CV
+  full_budget: {per_label_cap: 1000, n_restarts: 5, max_iterations: 30, samples_per_iteration: 2000}    # seeds, final search
+  step: {initial: 0.30, decay: 0.92, floor: 0.02, early_stop_iterations: 6}
+validation:
+  cross_validation_folds: 5
+  seeds: [1, 2, 3, 4, 5]
+  refinement_levels: [0.01, 0.02, 0.05]
+  refinement_seed: 1042
+monte_carlo:
+  levels: [0.01, 0.02, 0.05, 0.10, 0.20]
+  trials_per_level: 1000
+  seed: 42
+  stable_if_macro_f1_change_at_most: 0.01
+success_criteria:
+  test_macro_f1_min: 0.90
+  per_class_test_f1_min: 0.80
+  cv_std_max: 0.02
+  multiseed_std_max: 0.01
+  stable_trials_at_5pct_min: 0.90
+final_run:                             # heuristics/results/phase2_full_report.json
+  test_macro_f1: 0.99986
+  lowest_class_f1: 0.9989              # displacement
+  cv_std: 0.0027
+  multiseed_std: 0.0014
+  stable_at_5pct: 1.0
+mutual_information:
+  normalisation: min entropy
+  significance: chi-square with Yates correction, alpha 0.05
+  weak_phi_below: 0.1

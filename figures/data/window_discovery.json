@@ -1,0 +1,14 @@
+{
+ "source": "build trace of the 12,861 attack windows (windows/steps/build_case_windows.py writes the build tier of every case; the final windows were traced back to that output). Discovered = built by the live builders alone, including windows identical to a builder window kept as another case's sibling.",
+ "per_class": {
+  "0": {"windows": 2000, "discovered": 969},
+  "1": {"windows": 2000, "discovered": 1976},
+  "2": {"windows": 1486, "discovered": 1359},
+  "3": {"windows": 1515, "discovered": 1253},
+  "4": {"windows": 2000, "discovered": 1799},
+  "5": {"windows": 442, "discovered": 439},
+  "6": {"windows": 2000, "discovered": 1231},
+  "7": {"windows": 1418, "discovered": 1391}
+ },
+ "all": {"windows": 12861, "discovered": 10417}
+}

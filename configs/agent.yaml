@@ -1,0 +1,61 @@
+# Detection agent (Section 4.4). Reference values; the agent modules hold the same constants.
+
+model:
+  base: meta-llama/Llama-3.2-3B-Instruct
+  adapter: models/adapter                  # FRL_ADAPTER_DIR; LoRA merged into the base weights at load time
+  decoding: greedy
+  max_new_tokens: 512                      # full report; the real-time path stops once the label is known
+  max_input_tokens: 17920
+
+knowledge:
+  deployed_tier: 2                         # definitions + heuristic definitions + tie-break rules + weights
+  rule_texts: rag/knowledge_base/learned_rule_texts.json   # CLEAN_LOOP_RULES (live agent)
+
+windows:
+  blocks_per_tip: 4                        # the new block and its three preceding blocks
+  builder: event_anchored                  # runs BOTH builders (resource-key + event-anchored), merged
+  builder_max_tx: 15                       # oracle clusters 25
+  prompt_max_tx: 20
+  oracle_scan_back_blocks_live: 0          # 5 when building the training windows
+
+routing_signal_order:                      # rag/router.py, first match wins, at most two candidate classes
+  1: "mint/marketplace selector with both a successful and a failed tx -> L3, L4"
+  2: "liquidation selector or oracle-update selector -> L7, L6"
+  3: ">= 2 txs to one address with gasUsed/gasLimit > 0.99 -> L2, L0"
+  4: "sandwich bracket around a different sender -> L1, L7"
+  5: "gas-clone pair before a failed tx -> L0, L1"
+  6: "atomic bundle (>= 400k gas and >= 3x the others' median) -> L7, L1"
+  7: "rebid pair: two senders to one address within 3 positions -> L5, L4"
+  8: ">= 80 % of txs to one address and >= 2 senders -> L0, L2"
+tie_break_rules: 11                         # rag/kb_loader.py DISAMBIGUATION_RULES_V18
+
+guard_rules:
+  file: agent/rules/guard_rules.json       # GUARD_RULES; 22 rules, checked in file order, first veto ends processing
+  replay_rules: 8                          # C1-L1 ... C4-L3 (agent/rules/guard_rules_replay.json)
+  live_rules: 14                           # LV1-L1 ... LV5-V4 (use the role resolver's candidates)
+
+log_tool:
+  applies_to_labels: [6, 7]                # one shape -> that label; none / both / missing receipts -> keep the answer
+
+role_resolver:
+  model: models/role_resolver/role_resolver_v1.pkl
+  params: models/role_resolver/role_resolver_v1_params.json   # tuned on validation: tag and abstention thresholds
+  classifier: HistGradientBoostingClassifier(max_iter=300, learning_rate=0.08, max_leaf_nodes=31, l2_regularization=1.0)
+
+feedback_loop:
+  windows_per_cycle: 1000
+  replay_cycles: 5                         # 4 learning cycles + 1 frozen confirmation cycle
+  live_cycles: 6
+  max_veto_share_of_labelled_attacks: 0.02 # per class, across train/val/test
+  test_accuracy_must_not_drop: true
+  rule_text_gate: {subset: windows/splits/test_subset_225_ids.txt, min_accuracy: 0.92}
+
+realtime:                                  # agent/realtime.py flags used for the live run
+  flags: [--early-digit, --prose-label, --spec, --fast-argmax, --lcp, --quote, --compile, --skip-overlimit,
+          --metrics, --policy fifo, --warm, --skip-covered]
+  measures:
+    - shared prefix (instruction + retrieved knowledge) computed once and reused   (prefix KV cache)
+    - stop at the label; fixed answer opening drafted and kept only where it matches greedy decoding
+    - skip windows contained in another window of the same or the three preceding blocks (--skip-covered)
+    - three processes (window construction / GPU inference / verification) on a compiled model (--compile)
+  block_interval_s: 12

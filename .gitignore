@@ -1,0 +1,19 @@
+# secrets
+.env
+
+# everything a run produces or caches (mining outputs, model generations, receipts, results, figures)
+work/
+
+# unpacked data and downloaded models
+data/training_windows/
+models/adapter/
+
+# notes for the authors (not for GitHub)
+NOTES_FOR_MARIAM.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/

@@ -1,0 +1,65 @@
+{
+ "source": "evaluation/ablation_components.py --base-raw <base model outputs>",
+ "rows": {
+  "A0 base model (untuned) + RAG tier 2": {
+   "accuracy": 0.26359649122807016,
+   "macro_f1": 0.21297872032446605,
+   "false_alarm_rate": 1.0
+  },
+  "A1 fine-tuned, no RAG (tier 0)": {
+   "accuracy": 0.9017543859649123,
+   "macro_f1": 0.8993010970113536,
+   "false_alarm_rate": 0.20215633423180593
+  },
+  "A2 + RAG (tier 2)": {
+   "accuracy": 0.925,
+   "macro_f1": 0.9140099265016983,
+   "false_alarm_rate": 0.14016172506738545
+  },
+  "A3 + log tool": {
+   "accuracy": 0.9333333333333333,
+   "macro_f1": 0.9222064161605571,
+   "false_alarm_rate": 0.14016172506738545
+  },
+  "A4 + resolver": {
+   "accuracy": 0.9333333333333333,
+   "macro_f1": 0.9222064161605571,
+   "false_alarm_rate": 0.14016172506738545
+  },
+  "A5 + feedback loop (FULL SYSTEM)": {
+   "accuracy": 0.9482456140350877,
+   "macro_f1": 0.9482525916882629,
+   "false_alarm_rate": 0.04043126684636118
+  },
+  "B2 full - RAG": {
+   "accuracy": 0.9350877192982456,
+   "macro_f1": 0.9434426984623888,
+   "false_alarm_rate": 0.03504043126684636
+  },
+  "B3 full - log tool": {
+   "accuracy": 0.9399122807017544,
+   "macro_f1": 0.9399522423189579,
+   "false_alarm_rate": 0.04043126684636118
+  },
+  "B4a full - resolver (rules use model's own hashes)": {
+   "accuracy": 0.8789473684210526,
+   "macro_f1": 0.8966984080963767,
+   "false_alarm_rate": 0.05390835579514825
+  },
+  "B4b full - resolver (resolver-dependent rules dropped)": {
+   "accuracy": 0.9447368421052632,
+   "macro_f1": 0.9451228257009403,
+   "false_alarm_rate": 0.0673854447439353
+  },
+  "B5 full - feedback loop": {
+   "accuracy": 0.9333333333333333,
+   "macro_f1": 0.9222064161605571,
+   "false_alarm_rate": 0.14016172506738545
+  },
+  "B1 full - fine-tuning": {
+   "accuracy": 0.47017543859649125,
+   "macro_f1": 0.41710861232326046,
+   "false_alarm_rate": 0.31536388140161725
+  }
+ }
+}

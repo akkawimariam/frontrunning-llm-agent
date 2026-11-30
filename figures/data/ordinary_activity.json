@@ -1,0 +1,103 @@
+{
+ "source": "validation/ordinary/l3_control_group.py, gas_evidence.py, l5_control_group.py",
+ "share_gas_ratio_above_1_5_pct": {
+  "L3 mint sniping": {
+   "mined": 60.26402640264027,
+   "ordinary": 9.104574926649038
+  },
+  "L4 buy displacement, cross-block": {
+   "mined": 20.798319327731093,
+   "ordinary": 4.165546895995701
+  },
+  "L4 buy displacement, equal gas": {
+   "mined": 1.593625498007968,
+   "ordinary": 4.165546895995701
+  },
+  "L6 oracle displacement": {
+   "mined": 22.629806840333156,
+   "ordinary": 10.078069552874378
+  },
+  "L7 swap-funded back-run": {
+   "mined": 8.773181169757489,
+   "ordinary": 9.343936381709742
+  }
+ },
+ "l5_control_group": {
+  "bid_events": 28877,
+  "auctions_with_bids": 5658,
+  "auctions_settled_in_file": 6168,
+  "l5_cases": 442,
+  "l5_distinct_attacker_bids": 396,
+  "l5_confirmed_cases": 335,
+  "l5_confirmed_distinct_bids": 289,
+  "l5_bids_matched_by_tx_hash": 394,
+  "l5_bids_whose_previous_bid_is_another_bidder": 393,
+  "excluded_bids_following_own_bid": 117,
+  "groups": {
+   "L5_all": {
+    "n_bids": 394,
+    "exact_min_raise_pct": 97.20812182741116,
+    "block_gap_median": 2.0,
+    "block_gap_mean": 1.9898477157360406,
+    "block_gap_dist_pct": {
+     "0": 2.7918781725888326,
+     "1": 29.441624365482234,
+     "2": 36.29441624365482,
+     "3": 29.441624365482234,
+     "4-10": 2.030456852791878,
+     ">10": 0.0
+    },
+    "repeat_bidder_2plus_auctions_pct": 95.17766497461929,
+    "repeat_bidder_5plus_auctions_pct": 85.78680203045685,
+    "distinct_bidders": 139,
+    "win_rate_auction_pct_settled": 28.415300546448087,
+    "win_rate_final_bid_pct_settled": 12.568306010928962,
+    "n_with_settlement": 366
+   },
+   "L5_confirmed": {
+    "n_bids": 288,
+    "exact_min_raise_pct": 97.91666666666666,
+    "block_gap_median": 2.0,
+    "block_gap_mean": 2.0034722222222223,
+    "block_gap_dist_pct": {
+     "0": 0.3472222222222222,
+     "1": 30.90277777777778,
+     "2": 37.84722222222222,
+     "3": 29.86111111111111,
+     "4-10": 1.0416666666666665,
+     ">10": 0.0
+    },
+    "repeat_bidder_2plus_auctions_pct": 98.95833333333334,
+    "repeat_bidder_5plus_auctions_pct": 95.48611111111111,
+    "distinct_bidders": 33,
+    "win_rate_auction_pct_settled": 25.37878787878788,
+    "win_rate_final_bid_pct_settled": 8.333333333333332,
+    "n_with_settlement": 264
+   },
+   "control": {
+    "n_bids": 22708,
+    "exact_min_raise_pct": 4.020609476836357,
+    "block_gap_median": 5.0,
+    "block_gap_mean": 177.92134930420997,
+    "block_gap_dist_pct": {
+     "0": 6.121190769772767,
+     "1": 11.203100228994186,
+     "2": 11.405672009864364,
+     "3": 9.507662497798133,
+     "4-10": 25.02642240620046,
+     ">10": 36.73595208737009
+    },
+    "repeat_bidder_2plus_auctions_pct": 89.46626739475076,
+    "repeat_bidder_5plus_auctions_pct": 72.22564734895191,
+    "distinct_bidders": 3854,
+    "win_rate_auction_pct_settled": 32.59427532939573,
+    "win_rate_final_bid_pct_settled": 19.086778736937756,
+    "n_with_settlement": 22010
+   }
+  },
+  "sources": {
+   "bids": "1- Mining NFT cases\\not needed\\s1_events_output\\raw_events_auction.json",
+   "cases": "1- Mining NFT cases\\s3_output\\s3_auction_output\\auction_overbid_attacks.json"
+  }
+ }
+}

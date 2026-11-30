@@ -1,0 +1,704 @@
+{
+  "displacement": {
+    "label": 0,
+    "label_name": "displacement",
+    "total_entries_analyzed": 3039,
+    "analysis_timestamp": "2026-07-21T08:37:25.347900",
+    "overlay_heuristic_frequencies": {
+      "attacker_before_victim": {
+        "true_count": 3039,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 3039,
+        "applicable_entries": 3039,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "both_target_nft_contract": {
+        "true_count": 0,
+        "false_count": 0,
+        "na_count": 3039,
+        "total_entries": 3039,
+        "applicable_entries": 0,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": null,
+        "na_rate_percent": 100.0,
+        "note": "100% N/A for this label — structurally inapplicable, no corrected frequency computable"
+      },
+      "different_receivers": {
+        "true_count": 3039,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 3039,
+        "applicable_entries": 3039,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "different_senders": {
+        "true_count": 3039,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 3039,
+        "applicable_entries": 3039,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "gas_price_higher": {
+        "true_count": 3039,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 3039,
+        "applicable_entries": 3039,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "input_containment_primary": {
+        "true_count": 2557,
+        "false_count": 482,
+        "na_count": 0,
+        "total_entries": 3039,
+        "applicable_entries": 3039,
+        "naive_frequency_percent": 84.1395,
+        "corrected_frequency_percent": 84.1395,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "input_similarity_25pct": {
+        "true_count": 2554,
+        "false_count": 485,
+        "na_count": 0,
+        "total_entries": 3039,
+        "applicable_entries": 3039,
+        "naive_frequency_percent": 84.0408,
+        "corrected_frequency_percent": 84.0408,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "victim_marketplace_membership": {
+        "true_count": 0,
+        "false_count": 0,
+        "na_count": 3039,
+        "total_entries": 3039,
+        "applicable_entries": 0,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": null,
+        "na_rate_percent": 100.0,
+        "note": "100% N/A for this label — structurally inapplicable, no corrected frequency computable"
+      },
+      "victim_transaction_failed": {
+        "true_count": 2642,
+        "false_count": 397,
+        "na_count": 0,
+        "total_entries": 3039,
+        "applicable_entries": 3039,
+        "naive_frequency_percent": 86.9365,
+        "corrected_frequency_percent": 86.9365,
+        "na_rate_percent": 0.0,
+        "note": null
+      }
+    }
+  },
+  "insertion": {
+    "label": 1,
+    "label_name": "insertion",
+    "total_entries_analyzed": 196691,
+    "analysis_timestamp": "2026-07-21T08:37:28.149706",
+    "overlay_heuristic_frequencies": {
+      "distinct_transaction_hashes": {
+        "true_count": 196691,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "gas_price_gradient": {
+        "true_count": 196691,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "same_attacker_address": {
+        "true_count": 162509,
+        "false_count": 34182,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 82.6215,
+        "corrected_frequency_percent": 82.6215,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "spatial_proximity_6_6": {
+        "true_count": 196691,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "three_transaction_sequence": {
+        "true_count": 196691,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "token_amount_similarity": {
+        "true_count": 190469,
+        "false_count": 6222,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 96.8367,
+        "corrected_frequency_percent": 96.8367,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "trading_pair_identity": {
+        "true_count": 190435,
+        "false_count": 6256,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 96.8194,
+        "corrected_frequency_percent": 96.8194,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "trading_pair_subset": {
+        "true_count": 191445,
+        "false_count": 5246,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 97.3329,
+        "corrected_frequency_percent": 97.3329,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "transaction_ordering": {
+        "true_count": 196691,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 196691,
+        "applicable_entries": 196691,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      }
+    }
+  },
+  "suppression": {
+    "label": 2,
+    "label_name": "suppression",
+    "total_entries_analyzed": 1486,
+    "analysis_timestamp": "2026-07-21T08:37:28.743210",
+    "overlay_heuristic_frequencies": {
+      "assert_failure": {
+        "true_count": 1072,
+        "false_count": 414,
+        "na_count": 0,
+        "total_entries": 1486,
+        "applicable_entries": 1486,
+        "naive_frequency_percent": 72.14,
+        "corrected_frequency_percent": 72.14,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "contract_clustering": {
+        "true_count": 1485,
+        "false_count": 1,
+        "na_count": 0,
+        "total_entries": 1486,
+        "applicable_entries": 1486,
+        "naive_frequency_percent": 99.9327,
+        "corrected_frequency_percent": 99.9327,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "high_gas_consumption": {
+        "true_count": 1486,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1486,
+        "applicable_entries": 1486,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "high_gas_efficiency": {
+        "true_count": 1486,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1486,
+        "applicable_entries": 1486,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "temporal_persistence": {
+        "true_count": 1353,
+        "false_count": 133,
+        "na_count": 0,
+        "total_entries": 1486,
+        "applicable_entries": 1486,
+        "naive_frequency_percent": 91.0498,
+        "corrected_frequency_percent": 91.0498,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "transaction_cluster_2plus": {
+        "true_count": 1486,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1486,
+        "applicable_entries": 1486,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      }
+    }
+  },
+  "nft_mint_sniping": {
+    "label": 3,
+    "label_name": "nft_mint_sniping",
+    "total_entries_analyzed": 1515,
+    "analysis_timestamp": "2026-07-21T08:37:28.794840",
+    "overlay_heuristic_frequencies": {
+      "attacker_before_victim": {
+        "true_count": 1515,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1515,
+        "applicable_entries": 1515,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "both_target_nft_contract": {
+        "true_count": 1515,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1515,
+        "applicable_entries": 1515,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "different_receivers": {
+        "true_count": 0,
+        "false_count": 0,
+        "na_count": 1515,
+        "total_entries": 1515,
+        "applicable_entries": 0,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": null,
+        "na_rate_percent": 100.0,
+        "note": "100% N/A for this label — structurally inapplicable, no corrected frequency computable"
+      },
+      "different_senders": {
+        "true_count": 1515,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1515,
+        "applicable_entries": 1515,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "gas_price_higher": {
+        "true_count": 1515,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1515,
+        "applicable_entries": 1515,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "input_containment_primary": {
+        "true_count": 0,
+        "false_count": 0,
+        "na_count": 1515,
+        "total_entries": 1515,
+        "applicable_entries": 0,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": null,
+        "na_rate_percent": 100.0,
+        "note": "100% N/A for this label — structurally inapplicable, no corrected frequency computable"
+      },
+      "input_similarity_25pct": {
+        "true_count": 0,
+        "false_count": 0,
+        "na_count": 1515,
+        "total_entries": 1515,
+        "applicable_entries": 0,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": null,
+        "na_rate_percent": 100.0,
+        "note": "100% N/A for this label — structurally inapplicable, no corrected frequency computable"
+      },
+      "victim_marketplace_membership": {
+        "true_count": 0,
+        "false_count": 1515,
+        "na_count": 0,
+        "total_entries": 1515,
+        "applicable_entries": 1515,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": 0.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "victim_transaction_failed": {
+        "true_count": 1515,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1515,
+        "applicable_entries": 1515,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      }
+    }
+  },
+  "nft_buy_displacement": {
+    "label": 4,
+    "label_name": "nft_buy_displacement",
+    "total_entries_analyzed": 2371,
+    "analysis_timestamp": "2026-07-21T08:37:28.851628",
+    "overlay_heuristic_frequencies": {
+      "attacker_before_victim": {
+        "true_count": 2371,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 2371,
+        "applicable_entries": 2371,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "both_target_nft_contract": {
+        "true_count": 2371,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 2371,
+        "applicable_entries": 2371,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "different_receivers": {
+        "true_count": 0,
+        "false_count": 0,
+        "na_count": 2371,
+        "total_entries": 2371,
+        "applicable_entries": 0,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": null,
+        "na_rate_percent": 100.0,
+        "note": "100% N/A for this label — structurally inapplicable, no corrected frequency computable"
+      },
+      "different_senders": {
+        "true_count": 2371,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 2371,
+        "applicable_entries": 2371,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "gas_price_higher": {
+        "true_count": 2371,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 2371,
+        "applicable_entries": 2371,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "input_containment_primary": {
+        "true_count": 0,
+        "false_count": 0,
+        "na_count": 2371,
+        "total_entries": 2371,
+        "applicable_entries": 0,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": null,
+        "na_rate_percent": 100.0,
+        "note": "100% N/A for this label — structurally inapplicable, no corrected frequency computable"
+      },
+      "input_similarity_25pct": {
+        "true_count": 0,
+        "false_count": 0,
+        "na_count": 2371,
+        "total_entries": 2371,
+        "applicable_entries": 0,
+        "naive_frequency_percent": 0.0,
+        "corrected_frequency_percent": null,
+        "na_rate_percent": 100.0,
+        "note": "100% N/A for this label — structurally inapplicable, no corrected frequency computable"
+      },
+      "victim_marketplace_membership": {
+        "true_count": 2371,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 2371,
+        "applicable_entries": 2371,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "victim_transaction_failed": {
+        "true_count": 2371,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 2371,
+        "applicable_entries": 2371,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      }
+    }
+  },
+  "nft_auction_reactive_overbid": {
+    "label": 5,
+    "label_name": "nft_auction_reactive_overbid",
+    "total_entries_analyzed": 442,
+    "analysis_timestamp": "2026-07-21T08:37:28.896458",
+    "overlay_heuristic_frequencies": {
+      "attacker_after_victim": {
+        "true_count": 442,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 442,
+        "applicable_entries": 442,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "attacker_tx_succeeded": {
+        "true_count": 442,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 442,
+        "applicable_entries": 442,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "different_senders": {
+        "true_count": 442,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 442,
+        "applicable_entries": 442,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "minimum_increment_match": {
+        "true_count": 442,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 442,
+        "applicable_entries": 442,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "same_noun_id": {
+        "true_count": 442,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 442,
+        "applicable_entries": 442,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      }
+    }
+  },
+  "liquidation_oracle_displacement": {
+    "label": 6,
+    "label_name": "liquidation_oracle_displacement",
+    "total_entries_analyzed": 5982,
+    "analysis_timestamp": "2026-07-21T08:37:28.966180",
+    "overlay_heuristic_frequencies": {
+      "H1_successful_liquidation": {
+        "true_count": 5982,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 5982,
+        "applicable_entries": 5982,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "H2_position_liquidatable_prior": {
+        "true_count": 5982,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 5982,
+        "applicable_entries": 5982,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "H3_not_self_liquidation": {
+        "true_count": 5982,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 5982,
+        "applicable_entries": 5982,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "H4_gas_above_median": {
+        "true_count": 5982,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 5982,
+        "applicable_entries": 5982,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "H5_oracle_asset_matches_liquidation": {
+        "true_count": 5982,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 5982,
+        "applicable_entries": 5982,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "oracle_before_liquidator": {
+        "true_count": 5982,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 5982,
+        "applicable_entries": 5982,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      }
+    }
+  },
+  "liquidation_atomic_sandwich": {
+    "label": 7,
+    "label_name": "liquidation_atomic_sandwich",
+    "total_entries_analyzed": 1418,
+    "analysis_timestamp": "2026-07-21T08:37:29.013055",
+    "overlay_heuristic_frequencies": {
+      "H1_swap_event": {
+        "true_count": 1418,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1418,
+        "applicable_entries": 1418,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "H2_liq_event": {
+        "true_count": 1418,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1418,
+        "applicable_entries": 1418,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "H3_collateral_in_swap": {
+        "true_count": 1418,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1418,
+        "applicable_entries": 1418,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "H4_swap_before_liq": {
+        "true_count": 1418,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1418,
+        "applicable_entries": 1418,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      },
+      "H7_not_already_liquidatable": {
+        "true_count": 1418,
+        "false_count": 0,
+        "na_count": 0,
+        "total_entries": 1418,
+        "applicable_entries": 1418,
+        "naive_frequency_percent": 100.0,
+        "corrected_frequency_percent": 100.0,
+        "na_rate_percent": 0.0,
+        "note": null
+      }
+    }
+  }
+}

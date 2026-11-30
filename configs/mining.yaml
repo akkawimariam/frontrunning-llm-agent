@@ -1,0 +1,53 @@
+# Mining detectors (Section 3.2). Reference values: the detector scripts in mining/ hold the same constants
+# (the scripts are authoritative; this file documents them in one place).
+
+rpc:
+  logs_endpoint_env: ETH_LOGS_RPC_URL      # eth_getLogs event scans (Ankr in the paper)
+  archive_endpoint_env: ETH_RPC_URL        # blocks, receipts, historical state (Google Cloud Blockchain RPC)
+
+nft:
+  token_standard: ERC-721                  # ERC-1155 excluded
+  blocks_mint_and_buy: [12000000, 15537394] # 15,537,394 = the Merge
+  blocks_auction: [13070000, 17500000]
+  victim_window_blocks: 3                  # victim fails in the same block or up to three blocks later (H3)
+  gas_condition: ">="                      # attacker gas price >= victim gas price (H5)
+  max_victims_per_block_mint: 5
+  max_victims_per_transfer_buy: 5
+  buy_collections: [BAYC, MAYC, Azuki, CloneX, Otherdeed, Wrapped CryptoPunks]
+  mint_collections: [BAYC, MAYC, Azuki, ArtBlocks]
+  marketplaces:
+    wyvern_atomicMatch_: "0xab834bab"      # OpenSea Wyvern
+    seaport_fulfillBasicOrder: "0xfb0f3ee1" # OpenSea Seaport
+    looksrare_v1: true
+  buy_input_similarity_min: 0.25           # H6: share of matching 4-byte sequences (Wyvern pairs exempt)
+  buy_value_min_ratio: 0.90                # H7: attacker value >= 0.9 x victim value (Wyvern pairs exempt)
+  auction:
+    contracts:
+      nouns: "0x830bd73e4184cef73443c15111a1df14e495c706"
+      lil_nouns: "0x55e0f7a3bb39a28bd7bcc458e04b3cf00ad3219e"
+    min_increment_pct: {nouns: 2, lil_nouns: 5}   # read from minBidIncrementPercentage
+    tolerance_wei: 1000                    # |x_A - x_min| <= 1,000 wei (H5)
+    max_block_gap: 3                       # attacker in the same block (later index) or up to 3 blocks later
+
+liquidation:
+  protocols: [Aave V1, Aave V2, Compound V2]
+  ranges:                                  # ten scan ranges between 8,900,000 and 15,537,394
+    BLK_THU:      [8900000, 10200000]      # Black Thursday (stress)
+    MAY_2021:     [12000000, 12650000]     # May 2021 crash (stress)
+    LUNA_PEAK:    [14850000, 14970000]     # Terra Luna collapse (stress)
+    LUNA_3AC:     [14970000, 15100000]     # Three Arrows Capital (stress)
+    LATE_2022:    [15050000, 15537394]     # run-up to the Merge (stress)
+    MID_2021:     [12650000, 13500000]     # gap range
+    EARLY_2022:   [13500000, 14850000]     # gap range
+    CTRL_STEADY:  [10900000, 11400000]     # control: steady
+    CTRL_PEAK:    [13500000, 14000000]     # control: peak
+    CTRL_DECLINE: [14100000, 14500000]     # control: declining
+  oracle_displacement:
+    gas_condition: ">= block median effective gas price"   # H4
+    oracle_scan_back_blocks: 3             # H5 for already-liquidatable positions
+    weak_gas_tag_ratio: 5.0                # > 5x the block median: kept, tagged CONFIRMED_WEAK_GAS
+    kept_tier: CONFIRMED
+  swap_funded_backrun:
+    swap_events: [Uniswap V2, SushiSwap, Uniswap V3, Balancer V1, Balancer V2, Curve]
+    kept_tier: CONFIRMED                   # SUSPECTED (collateral sold for the debt asset before the liquidation) dropped
+  health_factor_block: "end of block i-1"  # Aave getUserAccountData / Compound getAccountLiquidity

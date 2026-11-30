@@ -1,0 +1,241 @@
+{
+  "displacement": {
+    "label": 0,
+    "total_entries_analyzed": 3039,
+    "normalized_weights": {
+      "attacker_before_victim": 0.1526445360583029,
+      "different_receivers": 0.1526445360583029,
+      "different_senders": 0.1526445360583029,
+      "gas_price_higher": 0.1526445360583029,
+      "input_containment_primary": 0.12843434941677576,
+      "input_similarity_25pct": 0.12828368925968622,
+      "victim_transaction_failed": 0.13270381709032647
+    },
+    "scaled_weights_100x": {
+      "attacker_before_victim": 15.264453605830289,
+      "different_receivers": 15.264453605830289,
+      "different_senders": 15.264453605830289,
+      "gas_price_higher": 15.264453605830289,
+      "input_containment_primary": 12.843434941677575,
+      "input_similarity_25pct": 12.828368925968622,
+      "victim_transaction_failed": 13.270381709032646
+    },
+    "excluded_na_heuristics": [
+      "both_target_nft_contract",
+      "victim_marketplace_membership"
+    ],
+    "total_corrected_frequency_sum": 655.1168,
+    "metadata": {
+      "normalization_method": "corrected_frequency_sum_excluding_na",
+      "scaling_factor": 100,
+      "n_applicable_heuristics": 7,
+      "n_excluded_na_heuristics": 2
+    }
+  },
+  "insertion": {
+    "label": 1,
+    "total_entries_analyzed": 196691,
+    "normalized_weights": {
+      "distinct_transaction_hashes": 0.11446748865770272,
+      "gas_price_gradient": 0.11446748865770272,
+      "same_attacker_address": 0.09457475614132385,
+      "spatial_proximity_6_6": 0.11446748865770272,
+      "three_transaction_sequence": 0.11446748865770272,
+      "token_amount_similarity": 0.1108465385889936,
+      "trading_pair_identity": 0.11082673571345583,
+      "trading_pair_subset": 0.11141452626771313,
+      "transaction_ordering": 0.11446748865770272
+    },
+    "scaled_weights_100x": {
+      "distinct_transaction_hashes": 11.446748865770271,
+      "gas_price_gradient": 11.446748865770271,
+      "same_attacker_address": 9.457475614132385,
+      "spatial_proximity_6_6": 11.446748865770271,
+      "three_transaction_sequence": 11.446748865770271,
+      "token_amount_similarity": 11.08465385889936,
+      "trading_pair_identity": 11.082673571345584,
+      "trading_pair_subset": 11.141452626771313,
+      "transaction_ordering": 11.446748865770271
+    },
+    "excluded_na_heuristics": [],
+    "total_corrected_frequency_sum": 873.6105,
+    "metadata": {
+      "normalization_method": "corrected_frequency_sum_excluding_na",
+      "scaling_factor": 100,
+      "n_applicable_heuristics": 9,
+      "n_excluded_na_heuristics": 0
+    }
+  },
+  "suppression": {
+    "label": 2,
+    "total_entries_analyzed": 1486,
+    "normalized_weights": {
+      "assert_failure": 0.12810711701272814,
+      "contract_clustering": 0.17746174233847875,
+      "high_gas_consumption": 0.1775812545227726,
+      "high_gas_efficiency": 0.1775812545227726,
+      "temporal_persistence": 0.1616873770804754,
+      "transaction_cluster_2plus": 0.1775812545227726
+    },
+    "scaled_weights_100x": {
+      "assert_failure": 12.810711701272815,
+      "contract_clustering": 17.746174233847874,
+      "high_gas_consumption": 17.75812545227726,
+      "high_gas_efficiency": 17.75812545227726,
+      "temporal_persistence": 16.16873770804754,
+      "transaction_cluster_2plus": 17.75812545227726
+    },
+    "excluded_na_heuristics": [],
+    "total_corrected_frequency_sum": 563.1225,
+    "metadata": {
+      "normalization_method": "corrected_frequency_sum_excluding_na",
+      "scaling_factor": 100,
+      "n_applicable_heuristics": 6,
+      "n_excluded_na_heuristics": 0
+    }
+  },
+  "nft_mint_sniping": {
+    "label": 3,
+    "total_entries_analyzed": 1515,
+    "normalized_weights": {
+      "attacker_before_victim": 0.2,
+      "both_target_nft_contract": 0.2,
+      "different_senders": 0.2,
+      "gas_price_higher": 0.2,
+      "victim_marketplace_membership": 0.0,
+      "victim_transaction_failed": 0.2
+    },
+    "scaled_weights_100x": {
+      "attacker_before_victim": 20.0,
+      "both_target_nft_contract": 20.0,
+      "different_senders": 20.0,
+      "gas_price_higher": 20.0,
+      "victim_marketplace_membership": 0.0,
+      "victim_transaction_failed": 20.0
+    },
+    "excluded_na_heuristics": [
+      "different_receivers",
+      "input_containment_primary",
+      "input_similarity_25pct"
+    ],
+    "total_corrected_frequency_sum": 500.0,
+    "metadata": {
+      "normalization_method": "corrected_frequency_sum_excluding_na",
+      "scaling_factor": 100,
+      "n_applicable_heuristics": 6,
+      "n_excluded_na_heuristics": 3
+    }
+  },
+  "nft_buy_displacement": {
+    "label": 4,
+    "total_entries_analyzed": 2371,
+    "normalized_weights": {
+      "attacker_before_victim": 0.16666666666666666,
+      "both_target_nft_contract": 0.16666666666666666,
+      "different_senders": 0.16666666666666666,
+      "gas_price_higher": 0.16666666666666666,
+      "victim_marketplace_membership": 0.16666666666666666,
+      "victim_transaction_failed": 0.16666666666666666
+    },
+    "scaled_weights_100x": {
+      "attacker_before_victim": 16.666666666666664,
+      "both_target_nft_contract": 16.666666666666664,
+      "different_senders": 16.666666666666664,
+      "gas_price_higher": 16.666666666666664,
+      "victim_marketplace_membership": 16.666666666666664,
+      "victim_transaction_failed": 16.666666666666664
+    },
+    "excluded_na_heuristics": [
+      "different_receivers",
+      "input_containment_primary",
+      "input_similarity_25pct"
+    ],
+    "total_corrected_frequency_sum": 600.0,
+    "metadata": {
+      "normalization_method": "corrected_frequency_sum_excluding_na",
+      "scaling_factor": 100,
+      "n_applicable_heuristics": 6,
+      "n_excluded_na_heuristics": 3
+    }
+  },
+  "nft_auction_reactive_overbid": {
+    "label": 5,
+    "total_entries_analyzed": 442,
+    "normalized_weights": {
+      "attacker_after_victim": 0.2,
+      "attacker_tx_succeeded": 0.2,
+      "different_senders": 0.2,
+      "minimum_increment_match": 0.2,
+      "same_noun_id": 0.2
+    },
+    "scaled_weights_100x": {
+      "attacker_after_victim": 20.0,
+      "attacker_tx_succeeded": 20.0,
+      "different_senders": 20.0,
+      "minimum_increment_match": 20.0,
+      "same_noun_id": 20.0
+    },
+    "excluded_na_heuristics": [],
+    "total_corrected_frequency_sum": 500.0,
+    "metadata": {
+      "normalization_method": "corrected_frequency_sum_excluding_na",
+      "scaling_factor": 100,
+      "n_applicable_heuristics": 5,
+      "n_excluded_na_heuristics": 0
+    }
+  },
+  "liquidation_oracle_displacement": {
+    "label": 6,
+    "total_entries_analyzed": 5982,
+    "normalized_weights": {
+      "H1_successful_liquidation": 0.16666666666666666,
+      "H2_position_liquidatable_prior": 0.16666666666666666,
+      "H3_not_self_liquidation": 0.16666666666666666,
+      "H4_gas_above_median": 0.16666666666666666,
+      "H5_oracle_asset_matches_liquidation": 0.16666666666666666,
+      "oracle_before_liquidator": 0.16666666666666666
+    },
+    "scaled_weights_100x": {
+      "H1_successful_liquidation": 16.666666666666664,
+      "H2_position_liquidatable_prior": 16.666666666666664,
+      "H3_not_self_liquidation": 16.666666666666664,
+      "H4_gas_above_median": 16.666666666666664,
+      "H5_oracle_asset_matches_liquidation": 16.666666666666664,
+      "oracle_before_liquidator": 16.666666666666664
+    },
+    "excluded_na_heuristics": [],
+    "total_corrected_frequency_sum": 600.0,
+    "metadata": {
+      "normalization_method": "corrected_frequency_sum_excluding_na",
+      "scaling_factor": 100,
+      "n_applicable_heuristics": 6,
+      "n_excluded_na_heuristics": 0
+    }
+  },
+  "liquidation_atomic_sandwich": {
+    "label": 7,
+    "total_entries_analyzed": 1418,
+    "normalized_weights": {
+      "H1_swap_event": 0.2,
+      "H2_liq_event": 0.2,
+      "H3_collateral_in_swap": 0.2,
+      "H4_swap_before_liq": 0.2,
+      "H7_not_already_liquidatable": 0.2
+    },
+    "scaled_weights_100x": {
+      "H1_swap_event": 20.0,
+      "H2_liq_event": 20.0,
+      "H3_collateral_in_swap": 20.0,
+      "H4_swap_before_liq": 20.0,
+      "H7_not_already_liquidatable": 20.0
+    },
+    "excluded_na_heuristics": [],
+    "total_corrected_frequency_sum": 500.0,
+    "metadata": {
+      "normalization_method": "corrected_frequency_sum_excluding_na",
+      "scaling_factor": 100,
+      "n_applicable_heuristics": 5,
+      "n_excluded_na_heuristics": 0
+    }
+  }
+}

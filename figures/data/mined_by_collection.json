@@ -1,0 +1,25 @@
+{
+ "source": "mining/*_align.py outputs; L6 after the L6/L7 de-duplication of dataset/build_unified_dataset.py",
+ "L3 mint sniping": {
+  "ArtBlocks": 1515
+ },
+ "L4 buy displacement": {
+  "BAYC": 243,
+  "MAYC": 923,
+  "CloneX": 169,
+  "Azuki": 1036
+ },
+ "L5 auction overbid": {
+  "Nouns": 47,
+  "Lil Nouns": 395
+ },
+ "L6 oracle displacement": {
+  "Aave V1": 534,
+  "Aave V2": 5109
+ },
+ "L7 swap-funded back-run": {
+  "Compound V2": 256,
+  "Aave V1": 265,
+  "Aave V2": 897
+ }
+}

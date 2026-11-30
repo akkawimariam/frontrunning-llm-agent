@@ -1,0 +1,27 @@
+# Versions of the environment used for the paper (Python 3.14, CUDA 13.0, Windows 11).
+# Install PyTorch for your CUDA version first (https://pytorch.org); flash-attn and triton-windows need a
+# matching CUDA toolchain (triton-windows is only needed on Windows for --compile in agent/realtime*.py).
+torch==2.13.0
+transformers==5.14.1
+peft==0.19.1
+bitsandbytes==0.49.2
+accelerate==1.14.0
+flash-attn==2.8.4
+triton-windows==3.8.0.post29 ; sys_platform == "win32"
+safetensors==0.8.0
+tokenizers==0.22.2
+scikit-learn==1.9.0
+scikit-optimize==0.10.2
+xgboost==3.4.1
+numpy==2.4.4
+scipy==1.18.0
+pandas==3.0.5
+web3==7.16.0
+hexbytes==1.3.1
+requests==2.34.2
+psutil==7.2.2
+PyYAML==6.0.3
+tqdm==4.69.0
+ijson==3.5.1
+matplotlib==3.10.8
+openpyxl==3.1.5

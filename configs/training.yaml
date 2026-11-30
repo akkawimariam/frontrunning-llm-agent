@@ -1,0 +1,42 @@
+# Final QLoRA configuration (Section 4.3.2). Read by training/train_qlora.py, which passes every key to
+# training/qlora_trainer.py as --<key> (underscores become dashes). These are the exact values of the run
+# whose checkpoint (step 1,200, lowest validation loss) is the released adapter.
+
+model_id: meta-llama/Llama-3.2-3B-Instruct     # base model, loaded in 4-bit (QLoRA), FlashAttention-2
+use_flash_attention_2: true
+
+# data (data/training_windows.zip, unpacked to data/training_windows/)
+train_file: data/training_windows/train_raft.json
+val_file: data/training_windows/val_raft.json
+raft_routed: true                               # retrieved knowledge rendered per row at its assigned tier
+raft_routed_store: data/training_windows/train_raft.json   # tier-3 worked examples come from the TRAIN split only
+
+# LoRA adapter
+lora_rank: 16
+lora_alpha: 32
+
+# optimisation
+lr: 2.0e-5
+lr_scheduler_type: cosine
+warmup_ratio: 0.10
+batch_size: 1
+grad_accumulation_steps: 8                      # effective batch 8
+eval_batch_size: 1
+max_seq_length: 17920
+
+# loss (Eq. 4): 0.35 x label + 0.65 x role; inverse-sqrt class weights on the label term, benign x 0.6
+label_loss_alpha: 0.35
+label_weight_boost: "benign:0.6"
+
+# evaluation, early stopping and checkpoint selection
+eval_steps: 100
+eval_subset_size: 100                           # validation loss on a fixed, stratified 100-window subset
+proxy_eval_n_windows: 45
+proxy_eval_every_n_evals: 2
+max_epochs: 4
+early_stopping_patience: 4                      # stop after four evaluations without improvement
+save_total_limit: 60
+# the best checkpoint by validation loss is reloaded at the end (load_best_model_at_end) and saved as
+# <output_dir>_final_adapter; in the reported run this is checkpoint-1200, early stopping ended at step 1,600
+
+output_dir: work/training/output

@@ -1,0 +1,139 @@
+{
+ "source": "heuristics/results/heuristic_weights_all_labels.json and phase2_full_report.json",
+ "frequency": {
+  "0": {
+   "attacker_before_victim": 0.1526445360583029,
+   "different_receivers": 0.1526445360583029,
+   "different_senders": 0.1526445360583029,
+   "gas_price_higher": 0.1526445360583029,
+   "input_containment_primary": 0.12843434941677576,
+   "input_similarity_25pct": 0.12828368925968622,
+   "victim_transaction_failed": 0.13270381709032647
+  },
+  "1": {
+   "distinct_transaction_hashes": 0.11446748865770272,
+   "gas_price_gradient": 0.11446748865770272,
+   "same_attacker_address": 0.09457475614132385,
+   "spatial_proximity_6_6": 0.11446748865770272,
+   "three_transaction_sequence": 0.11446748865770272,
+   "token_amount_similarity": 0.1108465385889936,
+   "trading_pair_identity": 0.11082673571345583,
+   "trading_pair_subset": 0.11141452626771313,
+   "transaction_ordering": 0.11446748865770272
+  },
+  "2": {
+   "assert_failure": 0.12810711701272814,
+   "contract_clustering": 0.17746174233847875,
+   "high_gas_consumption": 0.1775812545227726,
+   "high_gas_efficiency": 0.1775812545227726,
+   "temporal_persistence": 0.1616873770804754,
+   "transaction_cluster_2plus": 0.1775812545227726
+  },
+  "3": {
+   "attacker_before_victim": 0.2,
+   "both_target_nft_contract": 0.2,
+   "different_senders": 0.2,
+   "gas_price_higher": 0.2,
+   "victim_marketplace_membership": 0.0,
+   "victim_transaction_failed": 0.2
+  },
+  "4": {
+   "attacker_before_victim": 0.16666666666666666,
+   "both_target_nft_contract": 0.16666666666666666,
+   "different_senders": 0.16666666666666666,
+   "gas_price_higher": 0.16666666666666666,
+   "victim_marketplace_membership": 0.16666666666666666,
+   "victim_transaction_failed": 0.16666666666666666
+  },
+  "5": {
+   "attacker_after_victim": 0.2,
+   "attacker_tx_succeeded": 0.2,
+   "different_senders": 0.2,
+   "minimum_increment_match": 0.2,
+   "same_noun_id": 0.2
+  },
+  "6": {
+   "H1_successful_liquidation": 0.16666666666666666,
+   "H2_position_liquidatable_prior": 0.16666666666666666,
+   "H3_not_self_liquidation": 0.16666666666666666,
+   "H4_gas_above_median": 0.16666666666666666,
+   "H5_oracle_asset_matches_liquidation": 0.16666666666666666,
+   "oracle_before_liquidator": 0.16666666666666666
+  },
+  "7": {
+   "H1_swap_event": 0.2,
+   "H2_liq_event": 0.2,
+   "H3_collateral_in_swap": 0.2,
+   "H4_swap_before_liq": 0.2,
+   "H7_not_already_liquidatable": 0.2
+  }
+ },
+ "optimized": {
+  "0": {
+   "attacker_before_victim": 0.13356232227969408,
+   "different_receivers": 0.1575938738101113,
+   "different_senders": 0.10332876959391753,
+   "gas_price_higher": 0.31897462183525266,
+   "input_containment_primary": 0.12907225203684172,
+   "input_similarity_25pct": 0.12003568186206137,
+   "victim_transaction_failed": 0.037432478582121
+  },
+  "1": {
+   "distinct_transaction_hashes": 0.029520564844371888,
+   "gas_price_gradient": 0.20609540128454493,
+   "same_attacker_address": 0.034355740999683616,
+   "spatial_proximity_6_6": 0.3018894714673506,
+   "three_transaction_sequence": 0.19436876809779316,
+   "token_amount_similarity": 0.06400416664899619,
+   "trading_pair_identity": 0.059394617931240436,
+   "trading_pair_subset": 0.03935505673249704,
+   "transaction_ordering": 0.07101621199352186
+  },
+  "2": {
+   "assert_failure": 0.15367563071883808,
+   "contract_clustering": 0.12035615802457636,
+   "high_gas_consumption": 0.11507685584583587,
+   "high_gas_efficiency": 0.2415928827885331,
+   "temporal_persistence": 0.13279370641822602,
+   "transaction_cluster_2plus": 0.23650476620399
+  },
+  "3": {
+   "attacker_before_victim": 0.3297350310352395,
+   "both_target_nft_contract": 0.11954715218710105,
+   "different_senders": 0.2320322473764181,
+   "gas_price_higher": 0.181675872797096,
+   "victim_marketplace_membership": 1.8910159526258682e-06,
+   "victim_transaction_failed": 0.13700780558819284
+  },
+  "4": {
+   "attacker_before_victim": 0.11741694996603487,
+   "both_target_nft_contract": 0.26649372878433164,
+   "different_senders": 0.05743735998324089,
+   "gas_price_higher": 0.1019016790068643,
+   "victim_marketplace_membership": 0.19458215295654563,
+   "victim_transaction_failed": 0.262168129302982
+  },
+  "5": {
+   "attacker_after_victim": 0.4172481008675552,
+   "attacker_tx_succeeded": 0.22101952354871823,
+   "different_senders": 0.11879772385116952,
+   "minimum_increment_match": 0.13908497722716315,
+   "same_noun_id": 0.103849674505394
+  },
+  "6": {
+   "H1_successful_liquidation": 0.17201305080591553,
+   "H2_position_liquidatable_prior": 0.12202925261370326,
+   "H3_not_self_liquidation": 0.3208144854337787,
+   "H4_gas_above_median": 0.06582932342976774,
+   "H5_oracle_asset_matches_liquidation": 0.08500522562335391,
+   "oracle_before_liquidator": 0.23430866209348075
+  },
+  "7": {
+   "H1_swap_event": 0.1371682716055621,
+   "H2_liq_event": 0.3624402115463145,
+   "H3_collateral_in_swap": 0.22248760203126783,
+   "H4_swap_before_liq": 0.09280134899384546,
+   "H7_not_already_liquidatable": 0.18510256582300993
+  }
+ }
+}

@@ -1,0 +1,1029 @@
+{
+  "stages_completed": [
+    "cache_build",
+    "lambda_sweep",
+    "ablation",
+    "cross_validation",
+    "multiseed_robustness",
+    "final_search",
+    "perturbation_refinement",
+    "final_held_out_test",
+    "perturbation_robustness"
+  ],
+  "dataset_path": "work/dataset/unified_dataset_all_8_labels.json",
+  "family_a_labels": [
+    0,
+    3,
+    4
+  ],
+  "pipeline_version": "Robustness-aware Stage 5b perturbation refinement; all 8 labels searchable; Family A = {0,3,4}",
+  "analysis_definition_change": "Every label now exposes all real detection heuristics through overlay_heuristics and participates in the same weighted Monte Carlo search and five validation floors. The former native-gate and gate-calibrated scoring exemptions were removed. Label 6 also remains outside Family A, so reports generated under either prior architecture are stale.",
+  "entries_per_label": {
+    "displacement": 3039,
+    "insertion": 196691,
+    "suppression": 1486,
+    "nft_mint_sniping": 1515,
+    "nft_buy_displacement": 2371,
+    "nft_auction_reactive_overbid": 442,
+    "liquidation_oracle_displacement": 5982,
+    "liquidation_atomic_sandwich": 1418
+  },
+  "base_weights_heuristic_counts": {
+    "displacement": 7,
+    "insertion": 9,
+    "suppression": 6,
+    "nft_mint_sniping": 6,
+    "nft_buy_displacement": 6,
+    "nft_auction_reactive_overbid": 5,
+    "liquidation_oracle_displacement": 6,
+    "liquidation_atomic_sandwich": 5
+  },
+  "split_sizes": {
+    "train": 149070,
+    "val": 31937,
+    "test": 31937
+  },
+  "stage1_lambda_sweep": {
+    "0.0": {
+      "train_objective": 0.9997499997499998,
+      "val_macro_f1": 0.996983619510134,
+      "val_micro_f1": 0.9993111438143846,
+      "val_per_label_f1": {
+        "0": 0.9762419006479481,
+        "1": 0.9996270554331242,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "val_family_a_confusion_count": 0,
+      "val_confusion_penalty": 0.00013777123712308608,
+      "elapsed_seconds": 434.2011006999528
+    },
+    "0.5": {
+      "train_objective": 0.9997237530308397,
+      "val_macro_f1": 0.996983619510134,
+      "val_micro_f1": 0.9993111438143846,
+      "val_per_label_f1": {
+        "0": 0.9762419006479481,
+        "1": 0.9996270554331242,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "val_family_a_confusion_count": 0,
+      "val_confusion_penalty": 0.00013777123712308608,
+      "elapsed_seconds": 434.30602599994745
+    },
+    "1.0": {
+      "train_objective": 0.9996975063116795,
+      "val_macro_f1": 0.996983619510134,
+      "val_micro_f1": 0.9993111438143846,
+      "val_per_label_f1": {
+        "0": 0.9762419006479481,
+        "1": 0.9996270554331242,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "val_family_a_confusion_count": 0,
+      "val_confusion_penalty": 0.00013777123712308608,
+      "elapsed_seconds": 430.34886080003344
+    },
+    "2.0": {
+      "train_objective": 0.9996450128733594,
+      "val_macro_f1": 0.996983619510134,
+      "val_micro_f1": 0.9993111438143846,
+      "val_per_label_f1": {
+        "0": 0.9762419006479481,
+        "1": 0.9996270554331242,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "val_family_a_confusion_count": 0,
+      "val_confusion_penalty": 0.00013777123712308608,
+      "elapsed_seconds": 433.86471110000275
+    }
+  },
+  "best_lambda": 0.0,
+  "stage2_ablation": {
+    "uniform": {
+      "macro_f1": 0.9646276405176913,
+      "micro_f1": 0.9892914174781601,
+      "per_label_f1": {
+        "0": 0.7250803858520901,
+        "1": 0.9941879293006767,
+        "2": 0.9977528089887641,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "confusion_penalty": 0.0021417165043679746
+    },
+    "phase1_frequency_derived": {
+      "macro_f1": 0.9646276405176913,
+      "micro_f1": 0.9892914174781601,
+      "per_label_f1": {
+        "0": 0.7250803858520901,
+        "1": 0.9941879293006767,
+        "2": 0.9977528089887641,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "confusion_penalty": 0.0021417165043679746
+    },
+    "joint_mc_optimized": {
+      "macro_f1": 0.996983619510134,
+      "micro_f1": 0.9993111438143846,
+      "per_label_f1": {
+        "0": 0.9762419006479481,
+        "1": 0.9996270554331242,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "confusion_penalty": 0.00013777123712308608
+    }
+  },
+  "stage3_cross_validation": {
+    "fold_results": [
+      {
+        "fold": 0,
+        "macro_f1": 0.9926639958126479,
+        "micro_f1": 0.9982599088523685,
+        "per_label_f1": {
+          "0": 0.9422548120989916,
+          "1": 0.999057154402191,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      },
+      {
+        "fold": 1,
+        "macro_f1": 0.9920459125304062,
+        "micro_f1": 0.9981216507375283,
+        "per_label_f1": {
+          "0": 0.9373848987108656,
+          "1": 0.9989824015323835,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      },
+      {
+        "fold": 2,
+        "macro_f1": 0.9927477437777232,
+        "micro_f1": 0.9982873874371582,
+        "per_label_f1": {
+          "0": 0.9429097605893185,
+          "1": 0.9990721896324672,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      },
+      {
+        "fold": 3,
+        "macro_f1": 0.9992624074743844,
+        "micro_f1": 0.9998895027624309,
+        "per_label_f1": {
+          "0": 0.996116504854369,
+          "1": 0.9999551415284776,
+          "2": 0.9980276134122288,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      },
+      {
+        "fold": 4,
+        "macro_f1": 0.994891516861043,
+        "micro_f1": 0.9988120890656942,
+        "per_label_f1": {
+          "0": 0.9597754911131898,
+          "1": 0.9993566437751545,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      }
+    ],
+    "mean_macro_f1": 0.9943223152912409,
+    "std_macro_f1": 0.0026510303536104378,
+    "floor": 0.02,
+    "passed": true
+  },
+  "stage4_multiseed_robustness": {
+    "seed_results": [
+      {
+        "seed": 1,
+        "macro_f1": 0.9995801941000423,
+        "per_label_f1": {
+          "0": 0.9966923925027563,
+          "1": 0.9999491602975817,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      },
+      {
+        "seed": 2,
+        "macro_f1": 0.9963254167790349,
+        "per_label_f1": {
+          "0": 0.9710610932475884,
+          "1": 0.9995422409846906,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      },
+      {
+        "seed": 3,
+        "macro_f1": 0.9995801941000423,
+        "per_label_f1": {
+          "0": 0.9966923925027563,
+          "1": 0.9999491602975817,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      },
+      {
+        "seed": 4,
+        "macro_f1": 0.996983619510134,
+        "per_label_f1": {
+          "0": 0.9762419006479481,
+          "1": 0.9996270554331242,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      },
+      {
+        "seed": 5,
+        "macro_f1": 0.9971237849676433,
+        "per_label_f1": {
+          "0": 0.9773462783171522,
+          "1": 0.9996440014239945,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 1.0,
+          "6": 1.0,
+          "7": 1.0
+        }
+      }
+    ],
+    "mean_macro_f1": 0.9979186418913792,
+    "std_macro_f1": 0.0013831805468174617,
+    "floor": 0.01,
+    "passed": true
+  },
+  "stage5_final_search": {
+    "pre_refinement_weights_by_label": {
+      "0": {
+        "attacker_before_victim": 0.1345896268000619,
+        "different_receivers": 0.1586554196657286,
+        "different_senders": 0.1007723831712534,
+        "gas_price_higher": 0.31218215613658457,
+        "input_containment_primary": 0.1312916771322779,
+        "input_similarity_25pct": 0.12428197171745696,
+        "victim_transaction_failed": 0.03822676537663655
+      },
+      "1": {
+        "distinct_transaction_hashes": 0.030468641212569175,
+        "gas_price_gradient": 0.20646065945081574,
+        "same_attacker_address": 0.034437798840138464,
+        "spatial_proximity_6_6": 0.2945313737402985,
+        "three_transaction_sequence": 0.19518021434036653,
+        "token_amount_similarity": 0.0657935701631568,
+        "trading_pair_identity": 0.06040996525145273,
+        "trading_pair_subset": 0.040303166336623085,
+        "transaction_ordering": 0.07241461066457876
+      },
+      "2": {
+        "assert_failure": 0.1543104513028917,
+        "contract_clustering": 0.11852659038168084,
+        "high_gas_consumption": 0.11277945021971285,
+        "high_gas_efficiency": 0.2425229348755036,
+        "temporal_persistence": 0.13276676396799741,
+        "transaction_cluster_2plus": 0.23909380925221307
+      },
+      "3": {
+        "attacker_before_victim": 0.33381418432787097,
+        "both_target_nft_contract": 0.1211696596647484,
+        "different_senders": 0.23252550570635427,
+        "gas_price_higher": 0.17566072141156466,
+        "victim_marketplace_membership": 1.9031797710959632e-06,
+        "victim_transaction_failed": 0.13682802570969052
+      },
+      "4": {
+        "attacker_before_victim": 0.11627614769642398,
+        "both_target_nft_contract": 0.2684787439322121,
+        "different_senders": 0.05778501595217553,
+        "gas_price_higher": 0.09995071796695336,
+        "victim_marketplace_membership": 0.19652424389582177,
+        "victim_transaction_failed": 0.2609851305564127
+      },
+      "5": {
+        "attacker_after_victim": 0.41700231497379614,
+        "attacker_tx_succeeded": 0.22324698954975547,
+        "different_senders": 0.11721562629885897,
+        "minimum_increment_match": 0.13826053223099297,
+        "same_noun_id": 0.10427453694659648
+      },
+      "6": {
+        "H1_successful_liquidation": 0.16638435814231028,
+        "H2_position_liquidatable_prior": 0.12369590088052626,
+        "H3_not_self_liquidation": 0.32670409862213406,
+        "H4_gas_above_median": 0.06648229582776524,
+        "H5_oracle_asset_matches_liquidation": 0.08263337140529263,
+        "oracle_before_liquidator": 0.23409997512197156
+      },
+      "7": {
+        "H1_swap_event": 0.1361272316797371,
+        "H2_liq_event": 0.3632684619877669,
+        "H3_collateral_in_swap": 0.21746857216542478,
+        "H4_swap_before_liq": 0.096476434646828,
+        "H7_not_already_liquidatable": 0.18665929952024307
+      }
+    },
+    "search_objective": 0.9996249991562481,
+    "search_eval": {
+      "macro_f1": 0.9996249991562481,
+      "micro_f1": 0.9995932754880694,
+      "per_label_f1": {
+        "0": 0.99849774661993,
+        "1": 0.9985022466300548,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "per_label_precision": {
+        "0": 1.0,
+        "1": 0.9970089730807578,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "per_label_recall": {
+        "0": 0.997,
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "confusion_matrix": {
+        "0": {
+          "0": 997,
+          "1": 3,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "1": {
+          "1": 1000,
+          "0": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "2": {
+          "2": 1000,
+          "0": 0,
+          "1": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "3": {
+          "3": 1000,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "4": {
+          "4": 1000,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "5": {
+          "5": 376,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "6": 0,
+          "7": 0
+        },
+        "6": {
+          "6": 1000,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "7": 0
+        },
+        "7": {
+          "7": 1000,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0
+        }
+      },
+      "confusion_penalty": 8.134490238611715e-05,
+      "n_abstained": 0,
+      "n_entries": 7376
+    }
+  },
+  "stage5b_refinement": {
+    "refined_weights_by_label": {
+      "0": {
+        "attacker_before_victim": 0.13356232227969408,
+        "different_receivers": 0.1575938738101113,
+        "different_senders": 0.10332876959391753,
+        "gas_price_higher": 0.31897462183525266,
+        "input_containment_primary": 0.12907225203684172,
+        "input_similarity_25pct": 0.12003568186206137,
+        "victim_transaction_failed": 0.037432478582121
+      },
+      "1": {
+        "distinct_transaction_hashes": 0.029520564844371888,
+        "gas_price_gradient": 0.20609540128454493,
+        "same_attacker_address": 0.034355740999683616,
+        "spatial_proximity_6_6": 0.3018894714673506,
+        "three_transaction_sequence": 0.19436876809779316,
+        "token_amount_similarity": 0.06400416664899619,
+        "trading_pair_identity": 0.059394617931240436,
+        "trading_pair_subset": 0.03935505673249704,
+        "transaction_ordering": 0.07101621199352186
+      },
+      "2": {
+        "assert_failure": 0.15367563071883808,
+        "contract_clustering": 0.12035615802457636,
+        "high_gas_consumption": 0.11507685584583587,
+        "high_gas_efficiency": 0.2415928827885331,
+        "temporal_persistence": 0.13279370641822602,
+        "transaction_cluster_2plus": 0.23650476620399
+      },
+      "3": {
+        "attacker_before_victim": 0.3297350310352395,
+        "both_target_nft_contract": 0.11954715218710105,
+        "different_senders": 0.2320322473764181,
+        "gas_price_higher": 0.181675872797096,
+        "victim_marketplace_membership": 1.8910159526258682e-06,
+        "victim_transaction_failed": 0.13700780558819284
+      },
+      "4": {
+        "attacker_before_victim": 0.11741694996603487,
+        "both_target_nft_contract": 0.26649372878433164,
+        "different_senders": 0.05743735998324089,
+        "gas_price_higher": 0.1019016790068643,
+        "victim_marketplace_membership": 0.19458215295654563,
+        "victim_transaction_failed": 0.262168129302982
+      },
+      "5": {
+        "attacker_after_victim": 0.4172481008675552,
+        "attacker_tx_succeeded": 0.22101952354871823,
+        "different_senders": 0.11879772385116952,
+        "minimum_increment_match": 0.13908497722716315,
+        "same_noun_id": 0.103849674505394
+      },
+      "6": {
+        "H1_successful_liquidation": 0.17201305080591553,
+        "H2_position_liquidatable_prior": 0.12202925261370326,
+        "H3_not_self_liquidation": 0.3208144854337787,
+        "H4_gas_above_median": 0.06582932342976774,
+        "H5_oracle_asset_matches_liquidation": 0.08500522562335391,
+        "oracle_before_liquidator": 0.23430866209348075
+      },
+      "7": {
+        "H1_swap_event": 0.1371682716055621,
+        "H2_liq_event": 0.3624402115463145,
+        "H3_collateral_in_swap": 0.22248760203126783,
+        "H4_swap_before_liq": 0.09280134899384546,
+        "H7_not_already_liquidatable": 0.18510256582300993
+      }
+    },
+    "improved": true,
+    "val_macro_f1_before": 0.9997204328898583,
+    "val_macro_f1_after": 0.9997204328898583,
+    "selection_robustness_before": {
+      "nominal_macro_f1": 0.9997204328898583,
+      "mean_perturbed_macro_f1": 0.9996853731924045,
+      "std_perturbed_macro_f1": 6.072517728834746e-05,
+      "worst_perturbed_macro_f1": 0.9995801941000423,
+      "p90_absolute_f1_delta": 0.00014023878981606064,
+      "max_absolute_f1_delta": 0.00014023878981606064,
+      "pass_rate_within_tolerance": 1.0,
+      "meets_target": true,
+      "perturbation_level": 0.05,
+      "n_trials": 20,
+      "seed": 1001041
+    },
+    "selection_robustness_after": {
+      "nominal_macro_f1": 0.9997204328898583,
+      "mean_perturbed_macro_f1": 0.9997134209503675,
+      "std_perturbed_macro_f1": 3.056433563863246e-05,
+      "worst_perturbed_macro_f1": 0.9995801941000423,
+      "p90_absolute_f1_delta": 0.0,
+      "max_absolute_f1_delta": 0.00014023878981606064,
+      "pass_rate_within_tolerance": 1.0,
+      "meets_target": true,
+      "perturbation_level": 0.05,
+      "n_trials": 20,
+      "seed": 1001041
+    },
+    "adoptions_log": [
+      {
+        "level": 0.02,
+        "round": 0,
+        "val_macro_f1_before": 0.9997204328898583,
+        "val_macro_f1_after": 0.9997204328898583,
+        "robustness_before": {
+          "nominal_macro_f1": 0.9997204328898583,
+          "mean_perturbed_macro_f1": 0.9996362896159686,
+          "std_perturbed_macro_f1": 6.870269543895331e-05,
+          "worst_perturbed_macro_f1": 0.9995801941000423,
+          "p90_absolute_f1_delta": 0.00014023878981606064,
+          "max_absolute_f1_delta": 0.00014023878981606064,
+          "pass_rate_within_tolerance": 1.0,
+          "meets_target": true,
+          "perturbation_level": 0.05,
+          "n_trials": 20,
+          "seed": 11042
+        },
+        "robustness_after": {
+          "nominal_macro_f1": 0.9997204328898583,
+          "mean_perturbed_macro_f1": 0.9996923851318951,
+          "std_perturbed_macro_f1": 5.6095515926424254e-05,
+          "worst_perturbed_macro_f1": 0.9995801941000423,
+          "p90_absolute_f1_delta": 0.00014023878981606064,
+          "max_absolute_f1_delta": 0.00014023878981606064,
+          "pass_rate_within_tolerance": 1.0,
+          "meets_target": true,
+          "perturbation_level": 0.05,
+          "n_trials": 20,
+          "seed": 11042
+        },
+        "per_label_spearman": {
+          "0": 1.0,
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 0.9999999999999999,
+          "6": 1.0,
+          "7": 0.9999999999999999
+        }
+      },
+      {
+        "level": 0.02,
+        "round": 1,
+        "val_macro_f1_before": 0.9997204328898583,
+        "val_macro_f1_after": 0.9997204328898583,
+        "robustness_before": {
+          "nominal_macro_f1": 0.9997204328898583,
+          "mean_perturbed_macro_f1": 0.9996993970713859,
+          "std_perturbed_macro_f1": 5.007526401884305e-05,
+          "worst_perturbed_macro_f1": 0.9995801941000423,
+          "p90_absolute_f1_delta": 0.00014023878981606064,
+          "max_absolute_f1_delta": 0.00014023878981606064,
+          "pass_rate_within_tolerance": 1.0,
+          "meets_target": true,
+          "perturbation_level": 0.05,
+          "n_trials": 20,
+          "seed": 11142
+        },
+        "robustness_after": {
+          "nominal_macro_f1": 0.9997204328898583,
+          "mean_perturbed_macro_f1": 0.9997204328898585,
+          "std_perturbed_macro_f1": 1.1102230246251565e-16,
+          "worst_perturbed_macro_f1": 0.9997204328898583,
+          "p90_absolute_f1_delta": 0.0,
+          "max_absolute_f1_delta": 0.0,
+          "pass_rate_within_tolerance": 1.0,
+          "meets_target": true,
+          "perturbation_level": 0.05,
+          "n_trials": 20,
+          "seed": 11142
+        },
+        "per_label_spearman": {
+          "0": 1.0,
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 0.9999999999999999,
+          "6": 1.0,
+          "7": 0.9999999999999999
+        }
+      },
+      {
+        "level": 0.02,
+        "round": 2,
+        "val_macro_f1_before": 0.9997204328898583,
+        "val_macro_f1_after": 0.9997204328898583,
+        "robustness_before": {
+          "nominal_macro_f1": 0.9997204328898583,
+          "mean_perturbed_macro_f1": 0.9997134209503675,
+          "std_perturbed_macro_f1": 3.056433563863246e-05,
+          "worst_perturbed_macro_f1": 0.9995801941000423,
+          "p90_absolute_f1_delta": 0.0,
+          "max_absolute_f1_delta": 0.00014023878981606064,
+          "pass_rate_within_tolerance": 1.0,
+          "meets_target": true,
+          "perturbation_level": 0.05,
+          "n_trials": 20,
+          "seed": 11242
+        },
+        "robustness_after": {
+          "nominal_macro_f1": 0.9997204328898583,
+          "mean_perturbed_macro_f1": 0.9997204328898585,
+          "std_perturbed_macro_f1": 1.1102230246251565e-16,
+          "worst_perturbed_macro_f1": 0.9997204328898583,
+          "p90_absolute_f1_delta": 0.0,
+          "max_absolute_f1_delta": 0.0,
+          "pass_rate_within_tolerance": 1.0,
+          "meets_target": true,
+          "perturbation_level": 0.05,
+          "n_trials": 20,
+          "seed": 11242
+        },
+        "per_label_spearman": {
+          "0": 1.0,
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0,
+          "5": 0.9999999999999999,
+          "6": 1.0,
+          "7": 0.9999999999999999
+        }
+      }
+    ],
+    "candidates_generated_total": 1000,
+    "candidates_evaluated_total": 637,
+    "candidates_robustness_evaluated_total": 100,
+    "candidates_rejected_unstable": 363,
+    "candidates_rejected_floors": 0,
+    "rounds_attempted_total": 5,
+    "levels_completed": [
+      0.01,
+      0.02,
+      0.05
+    ],
+    "selection_config": {
+      "robustness_level": 0.05,
+      "robustness_trials": 20,
+      "robustness_shortlist_size": 20,
+      "target_pass_rate": 0.9,
+      "f1_tolerance": 0.01,
+      "seed": 1042
+    }
+  },
+  "final_selected_weights_by_label": {
+    "0": {
+      "attacker_before_victim": 0.13356232227969408,
+      "different_receivers": 0.1575938738101113,
+      "different_senders": 0.10332876959391753,
+      "gas_price_higher": 0.31897462183525266,
+      "input_containment_primary": 0.12907225203684172,
+      "input_similarity_25pct": 0.12003568186206137,
+      "victim_transaction_failed": 0.037432478582121
+    },
+    "1": {
+      "distinct_transaction_hashes": 0.029520564844371888,
+      "gas_price_gradient": 0.20609540128454493,
+      "same_attacker_address": 0.034355740999683616,
+      "spatial_proximity_6_6": 0.3018894714673506,
+      "three_transaction_sequence": 0.19436876809779316,
+      "token_amount_similarity": 0.06400416664899619,
+      "trading_pair_identity": 0.059394617931240436,
+      "trading_pair_subset": 0.03935505673249704,
+      "transaction_ordering": 0.07101621199352186
+    },
+    "2": {
+      "assert_failure": 0.15367563071883808,
+      "contract_clustering": 0.12035615802457636,
+      "high_gas_consumption": 0.11507685584583587,
+      "high_gas_efficiency": 0.2415928827885331,
+      "temporal_persistence": 0.13279370641822602,
+      "transaction_cluster_2plus": 0.23650476620399
+    },
+    "3": {
+      "attacker_before_victim": 0.3297350310352395,
+      "both_target_nft_contract": 0.11954715218710105,
+      "different_senders": 0.2320322473764181,
+      "gas_price_higher": 0.181675872797096,
+      "victim_marketplace_membership": 1.8910159526258682e-06,
+      "victim_transaction_failed": 0.13700780558819284
+    },
+    "4": {
+      "attacker_before_victim": 0.11741694996603487,
+      "both_target_nft_contract": 0.26649372878433164,
+      "different_senders": 0.05743735998324089,
+      "gas_price_higher": 0.1019016790068643,
+      "victim_marketplace_membership": 0.19458215295654563,
+      "victim_transaction_failed": 0.262168129302982
+    },
+    "5": {
+      "attacker_after_victim": 0.4172481008675552,
+      "attacker_tx_succeeded": 0.22101952354871823,
+      "different_senders": 0.11879772385116952,
+      "minimum_increment_match": 0.13908497722716315,
+      "same_noun_id": 0.103849674505394
+    },
+    "6": {
+      "H1_successful_liquidation": 0.17201305080591553,
+      "H2_position_liquidatable_prior": 0.12202925261370326,
+      "H3_not_self_liquidation": 0.3208144854337787,
+      "H4_gas_above_median": 0.06582932342976774,
+      "H5_oracle_asset_matches_liquidation": 0.08500522562335391,
+      "oracle_before_liquidator": 0.23430866209348075
+    },
+    "7": {
+      "H1_swap_event": 0.1371682716055621,
+      "H2_liq_event": 0.3624402115463145,
+      "H3_collateral_in_swap": 0.22248760203126783,
+      "H4_swap_before_liq": 0.09280134899384546,
+      "H7_not_already_liquidatable": 0.18510256582300993
+    }
+  },
+  "final_held_out_test": {
+    "weights_source": "stage5b_refinement",
+    "test_eval": {
+      "macro_f1": 0.9998603678558918,
+      "micro_f1": 0.9999686883551993,
+      "per_label_f1": {
+        "0": 0.9988998899889989,
+        "1": 0.9999830528581355,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "per_label_precision": {
+        "0": 1.0,
+        "1": 0.9999661062906724,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "per_label_recall": {
+        "0": 0.9978021978021978,
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0,
+        "5": 1.0,
+        "6": 1.0,
+        "7": 1.0
+      },
+      "confusion_matrix": {
+        "0": {
+          "0": 454,
+          "1": 1,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "1": {
+          "1": 29503,
+          "0": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "2": {
+          "2": 222,
+          "0": 0,
+          "1": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "3": {
+          "3": 227,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "4": {
+          "4": 355,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0
+        },
+        "5": {
+          "5": 66,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "6": 0,
+          "7": 0
+        },
+        "6": {
+          "6": 897,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "7": 0
+        },
+        "7": {
+          "7": 212,
+          "0": 0,
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0
+        }
+      },
+      "confusion_penalty": 6.2623289601402765e-06,
+      "n_abstained": 0,
+      "n_entries": 31937
+    },
+    "macro_f1_pass": true,
+    "per_label_pass": {
+      "0": true,
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true
+    }
+  },
+  "stage6_perturbation_robustness": {
+    "evaluation_split": "test",
+    "baseline_macro_f1": 0.9998603678558918,
+    "results_by_level": {
+      "0.01": {
+        "mean_delta": 0.0,
+        "std_delta": 0.0,
+        "pass_rate_within_tolerance": 1.0
+      },
+      "0.02": {
+        "mean_delta": 0.0,
+        "std_delta": 0.0,
+        "pass_rate_within_tolerance": 1.0
+      },
+      "0.05": {
+        "mean_delta": 0.0,
+        "std_delta": 0.0,
+        "pass_rate_within_tolerance": 1.0
+      },
+      "0.1": {
+        "mean_delta": 0.0,
+        "std_delta": 0.0,
+        "pass_rate_within_tolerance": 1.0
+      },
+      "0.2": {
+        "mean_delta": -2.9551891764861173e-05,
+        "std_delta": 0.00026814711994218844,
+        "pass_rate_within_tolerance": 1.0
+      }
+    },
+    "floor": 0.9,
+    "passed": true
+  },
+  "final_summary": {
+    "overall_verdict": "VALIDATED -- meets all go/no-go floors",
+    "macro_f1": 0.9998603678558918,
+    "macro_f1_floor": 0.9,
+    "macro_f1_pass": true,
+    "per_label_f1_pass": {
+      "0": true,
+      "1": true,
+      "2": true,
+      "3": true,
+      "4": true,
+      "5": true,
+      "6": true,
+      "7": true
+    },
+    "per_label_f1_floor": 0.8,
+    "cv_std": 0.0026510303536104378,
+    "cv_std_floor": 0.02,
+    "cv_pass": true,
+    "multiseed_std": 0.0013831805468174617,
+    "multiseed_std_floor": 0.01,
+    "multiseed_pass": true,
+    "perturbation_pass_rate_at_5pct": 1.0,
+    "perturbation_floor": 0.9,
+    "perturbation_pass": true,
+    "weights_source": "stage5b_refinement",
+    "best_lambda_chosen": 0.0,
+    "total_pipeline_seconds": 48569.80139759998,
+    "total_pipeline_hours": 13.491611499333327
+  }
+}
