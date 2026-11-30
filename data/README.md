@@ -52,7 +52,7 @@ most 10 token transfers per non-role transaction (`rag/prompt_format.py`, `train
 
 ## Mined attacks (Zenodo)
 
-Available on Zenodo: [DOI to be added].
+Available on Zenodo: [10.5281/zenodo.24691757](https://doi.org/10.5281/zenodo.24691757).
 
 * `mined_new_types.zip` - the five mined front-running types of the unified dataset, 11,389 entries:
   L3 mint sniping 1,515, L4 buy displacement 2,371, L5 auction reactive overbid 442,
