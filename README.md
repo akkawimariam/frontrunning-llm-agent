@@ -36,7 +36,7 @@ the transactions behind each label with a role resolver, and keeps pace with liv
 | 4.2 Training windows | `windows/` | `builders.py`, `build_training_windows.py` |
 | 4.3 Fine-tuning | `training/` | `train_qlora.py` (+ `loss.py`, `configs/training.yaml`) |
 | 4.4.1 Agent | `agent/` | `agent.py` (log tool `log_tool.py`, guard rules `guard_rules.py`, role resolver `role_resolver.py`) |
-| 4.4.2 Feedback loop | `agent/` | `feedback_loop.py` (auditor `auditor.py`, rules in `agent/rules/`) |
+| 4.4.2 Feedback loop | `agent/` | `feedback_loop.py` (auditor `auditor.py`, rules in `agent/rules/`); alarm review procedure and review-file fields: [`docs/REVIEW_PROCEDURE.md`](docs/REVIEW_PROCEDURE.md) |
 | 4.4.3 Real-time pipeline | `agent/` | `realtime.py` (live), `realtime_replay.py` (recorded blocks) |
 | 5.2 Manual verification | `validation/` | `sample_for_verification.py`, results `manual_verification_results.csv` |
 | 5.2 / 6.2 Comparison with published detectors | `validation/` | `compare_bose.py`, `compare_qin.py` |

@@ -7,7 +7,12 @@ and every alarm that stays published is judged exactly like lv_post.py: frozen a
 otherwise the frozen review checklist (review_standard.py) with the role resolver and the recorded receipts.
 Guard rules that need receipts (L6/L7 liquidation-event checks) use the recorded live receipts of that cycle.
 Rates are per 1,000 checked windows of each cycle (windows_checked from lv<k>_summary.json).
-usage: thesis_env python live_alarm_check.py  -> live_alarm_check.json"""
+usage: thesis_env python live_alarm_check.py  -> live_alarm_check.json
+
+Role in the review procedure (docs/REVIEW_PROCEDURE.md): run on 19 Oct 2026, after the six live cycles (originally
+ablation/live_alarm_check.py). It judges all 2,480 recorded raw alarms, not only those published during the cycles,
+with the auditor and the checklist script (review_checklist.py), not by manual review. Without guard rules this
+gives 1,411 auditor vetoes and 1,069 checklist verdicts (991 mistake, 67 consistent, 11 unclear)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

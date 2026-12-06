@@ -4,7 +4,14 @@ usage: lv_post.py <cycle>      (reads live_ref/results/lv<cycle>*.jsonl and the 
  2. every PUBLISHED alarm: frozen auditor (judge_v2) -> veto = confirmed mistake; otherwise the frozen review checklist
     (review_standard.py, with the role resolver's named transactions and the recorded receipts) -> mistake / consistent / unclear
  3. summary per 1,000 checked windows: raw alarms, published, confirmed mistakes (auditor + review), by label and by reason
-Writes lv<k>_review.jsonl, lv<k>_fbwindows.jsonl, lv<k>_summary.json; appends to lv_metrics.jsonl."""
+Writes lv<k>_review.jsonl, lv<k>_fbwindows.jsonl, lv<k>_summary.json; appends to lv_metrics.jsonl.
+
+Role in the review procedure (docs/REVIEW_PROCEDURE.md): this script runs the automatic steps at the end of each live
+cycle. The auditor checks every published alarm, and the checklist script (review_checklist.py) is run on the alarms
+the auditor does not veto. In lv<k>_review.jsonl, "auditor" is the auditor result, "review" the checklist-script result,
+and "verdict" is "mistake" for an auditor veto and otherwise the checklist result. According to the first author, she
+reviewed the published alarms that passed the auditor by hand in each cycle, and her verdicts agreed with the checklist
+script. The recorded verdicts are the script's output."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
