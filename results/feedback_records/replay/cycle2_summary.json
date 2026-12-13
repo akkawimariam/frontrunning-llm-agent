@@ -1,0 +1,106 @@
+{
+ "cycle": 2,
+ "time": "2026-10-04 20:57",
+ "windows": 1000,
+ "guard_rules_active": [
+  "C1-L1",
+  "C1-L7",
+  "C1-L5"
+ ],
+ "counts": {
+  "raw_alarms": 125,
+  "raw_confirmed_mistakes": 64,
+  "published_alarms": 91,
+  "confirmed_mistakes": 35,
+  "guard_blocked": 34,
+  "parse_fail": 10,
+  "unrecognised_label": 2
+ },
+ "per_100": {
+  "raw_alarms": 12.5,
+  "published_alarms": 9.1,
+  "confirmed_mistakes": 3.5,
+  "raw_confirmed_mistakes": 6.4
+ },
+ "published_by_label": {
+  "0": {
+   "pass": 1
+  },
+  "1": {
+   "guard_blocked": 15
+  },
+  "2": {
+   "veto": 31
+  },
+  "4": {
+   "pass": 12,
+   "veto": 4
+  },
+  "5": {
+   "guard_blocked": 14
+  },
+  "7": {
+   "abstain": 41,
+   "guard_blocked": 5,
+   "pass": 2
+  }
+ },
+ "receipt_fetch_failed": 0,
+ "mistake_patterns": [
+  [
+   "L2|ea_gasclone|<2 txs with gasUsed>=90000 at >99% of limit",
+   13
+  ],
+  [
+   "L2|ea_to_sel|<2 txs with gasUsed>=90000 at >99% of limit",
+   9
+  ],
+  [
+   "L2|to_addr|<2 txs with gasUsed>=90000 at >99% of limit",
+   3
+  ],
+  [
+   "L4|ea_gasclone|no same-contract same-function pair with different senders a",
+   3
+  ],
+  [
+   "L2|ea_oracle|<2 txs with gasUsed>=90000 at >99% of limit",
+   2
+  ],
+  [
+   "L2|erc20_token|<2 txs with gasUsed>=90000 at >99% of limit",
+   1
+  ],
+  [
+   "L2|sender|<2 txs with gasUsed>=90000 at >99% of limit",
+   1
+  ],
+  [
+   "L2|ea_to|<2 txs with gasUsed>=90000 at >99% of limit",
+   1
+  ],
+  [
+   "L4|erc20_token|no same-contract same-function pair with different senders a",
+   1
+  ],
+  [
+   "L2|nft_mint|<2 txs with gasUsed>=90000 at >99% of limit",
+   1
+  ]
+ ],
+ "fulltest_replay": {
+  "acc": 0.9404,
+  "macro_f1": 0.9408,
+  "recall": {
+   "0": 0.936,
+   "1": 0.963,
+   "2": 0.986,
+   "3": 0.969,
+   "4": 0.983,
+   "5": 0.818,
+   "6": 0.917,
+   "7": 0.915,
+   "benign": 0.903
+  }
+ }
+}

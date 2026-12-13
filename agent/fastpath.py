@@ -40,7 +40,7 @@ PROSE_JSON_TAIL = '\n\nHere is the JSON object with the transaction roles:\n\n{{
 class FastVerdict:
     def __init__(self, ct, model, tok, ref_kw, delta, max_steps=6, max_seq_length=17920, int8=False, templates=False, compile=False,
                  early_digit=False, prose_label=False, spec_templates=False, fast_argmax=False, lcp_reuse=False,
-                 quote_rule=False):
+                 quote_rule=False, max_prefixes=0):
         self.fast_argmax, self.lcp_reuse = fast_argmax, lcp_reuse          # option-2 levers 5 and 6 (opt-in)
         self.last_suffix = {}                                               # prefix text -> suffix kept in its cache
         self.spec_templates = spec_templates                              # option-2 prose drafting (opt-in)
@@ -61,7 +61,9 @@ class FastVerdict:
         self.comma = tok(",", add_special_tokens=False)["input_ids"][0]
         import copy
         self.tok_prep = copy.deepcopy(tok)                   # own instance for the prefetch thread (not thread-safe)
-        self.prefix = {}                                     # prefix text -> (ids list, DynamicCache)
+        import collections
+        self.prefix = collections.OrderedDict()              # prefix text -> (ids list, DynamicCache), LRU order
+        self.max_prefixes = int(max_prefixes or 0)           # >0 = keep at most this many prefix caches (LRU)
         self.stats = {"fast": 0, "fallback": {}}
         self.int8 = int8                                     # INT8 linears ON only inside fast-path forwards
         import int8_fast
@@ -96,7 +98,68 @@ class FastVerdict:
             with torch.no_grad(), self._mode():
                 out = self.fm(input_ids=torch.tensor([ids], device=self.model.device), use_cache=True, logits_to_keep=1)
             self.prefix[ptext] = (list(ids), out.past_key_values)
+            while self.max_prefixes and len(self.prefix) > self.max_prefixes:   # evict least recently used
+                old, _ = self.prefix.popitem(last=False)
+                self.last_suffix.pop(old, None)
+                self.stats["evicted"] = self.stats.get("evicted", 0) + 1
+        elif self.max_prefixes:
+            self.prefix.move_to_end(ptext)
         return self.prefix[ptext]
+
+    def verdict_batch(self, items):
+        """opt-in, --batch N: ONE forward over [suffix + draft] of several windows that share a prefix.
+        items = [(prompt text, token ids), ...]. Rows are LEFT-padded so the draft positions line up; each row gets its
+        own position ids (prefix length onward) and an attention mask that hides the padding, on a temporary copy of
+        the prefix KV cache (the shared cache is not touched). A row is decided here only when its argmax tokens give
+        the label inside the draft (the finish() rule of lever 8); every other row -> None, and the caller runs the
+        unchanged single-window path on it. Labels can still differ from batch 1 through GEMM-shape numerics: that is
+        what the batch 2/4/8 label-identity test measures."""
+        if len(items) < 2:
+            return [None] * len(items)
+        from transformers import DynamicCache
+        t0 = items[0][0]; k = t0.find(MARKER)
+        if k < 0:
+            return [None] * len(items)
+        ptext = t0[:k]
+        pids, cache = self._prefix(ptext); L = len(pids)
+        rows = []
+        for t, ids in items:
+            if t[:t.find(MARKER)] != ptext or ids[:L] != pids or len(ids) <= L:
+                return [None] * len(items)
+            rows.append(list(ids[L:]) + list(self.draft))
+        n, W = len(rows), max(len(r) for r in rows)
+        pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else 0
+        dev = self.model.device
+        inp = torch.tensor([[pad] * (W - len(r)) + r for r in rows], device=dev)
+        att = torch.tensor([[1] * L + [0] * (W - len(r)) + [1] * len(r) for r in rows], device=dev)
+        pos = torch.tensor([[L] * (W - len(r)) + list(range(L, L + len(r))) for r in rows], device=dev)
+        out = [None] * n
+        with torch.no_grad(), self._mode():
+            tmp = DynamicCache(config=self.model.config)
+            for li, layer in enumerate(cache.layers):
+                tmp.update(layer.keys[:, :, :L].expand(n, -1, -1, -1).contiguous(),
+                           layer.values[:, :, :L].expand(n, -1, -1, -1).contiguous(), li)
+            o = self.fm(input_ids=inp, attention_mask=att, position_ids=pos, past_key_values=tmp, use_cache=True,
+                        logits_to_keep=len(self.draft) + 1)
+            AM = o.logits.argmax(-1).tolist()                # [n][len(draft)+1]
+            del tmp, o
+        for r, am in enumerate(AM):
+            o_ = []
+            for j, a in enumerate(am):
+                if self.quote_rule and j == len(self.draft) - 1 and a == self.quote_tok and o_ == self.draft[:j]:
+                    out[r] = {"label": "benign", "text": self.tok.decode(o_ + [a]), "tokens": o_ + [a]}; break
+                o_.append(a)
+                txt = self.tok.decode(o_, skip_special_tokens=True)
+                lab = self._done(txt)
+                if lab:
+                    out[r] = {"label": lab, "text": txt, "tokens": o_}; break
+                if j < len(self.draft) and a == self.draft[j]:
+                    continue
+                break
+        self.stats["batch_rows"] = self.stats.get("batch_rows", 0) + n
+        self.stats["batch_decided"] = self.stats.get("batch_decided", 0) + sum(x is not None for x in out)
+        self.stats["fast"] += sum(x is not None for x in out)
+        return out
 
     def _fail(self, why):
         self.stats["fallback"][why] = self.stats["fallback"].get(why, 0) + 1

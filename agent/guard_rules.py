@@ -1,9 +1,10 @@
-"""Learned guard rules (the feedback loop's output). guard_rules.json starts EMPTY at cycle 1.
-Each rule = {"id", "label", "check", "added_after_cycle", "source_mistakes", "why", "rag_text"}.
+"""Guard rules learned in the feedback loop (Section 4.4.2). The active rule set is the file named by GUARD_RULES:
+agent/rules/guard_rules.json (final agent, 21 rules) or agent/rules/guard_rules_replay.json (replay agent, 8 rules).
+Each rule = {"id", "label", "check", "added_after_cycle"}; rules are checked in file order.
 When a rule is active for a label, an alarm of that label is demoted to benign if its check returns "veto".
-The AUDITOR (referee_v2/judge_v2) stays frozen; rules may be stricter than the auditor when the human audit
-shows the auditor's pattern is too permissive. Every check must reject <= 2% of real labeled attacks
-(train/val/test) and must not lower full-test accuracy (post.py replay) before it is added."""
+The auditor (agent/auditor.py) is fixed; a rule may be stricter than the auditor. A rule is accepted only if it vetoes at most
+2 % of the labelled attacks of its class in the training and in the validation split and does not lower validation accuracy
+(agent/feedback/decide_rules.py)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -13,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 import auditor as J
 
 import os
-RULES = Path(os.environ["GUARD_RULES"]) if os.environ.get("GUARD_RULES") else __import__('paths').GUARD_RULES_REPLAY   # live cycles use their own file
+RULES = Path(os.environ["GUARD_RULES"]) if os.environ.get("GUARD_RULES") else __import__('paths').GUARD_RULES_FINAL   # feedback cycles and the replay agent set their own file
 WETH = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
 # public DEX/aggregator routers called directly by ordinary users (real L1 attackers: 5/2000 via these)
 PUBLIC_ROUTERS = {
@@ -27,7 +28,7 @@ PUBLIC_ROUTERS = {
 
 
 def l1_not_router(w):
-    """judge_v2 L1 triple search, but the attacker leg must NOT be a direct public-router call."""
+    """auditor L1 triple search, but the attacker leg must NOT be a direct public-router call."""
     txs = J._txs(w); unknown = False
     for i, a in enumerate(txs):
         if J._h(a.get("to")) in PUBLIC_ROUTERS:
@@ -48,7 +49,7 @@ def l1_not_router(w):
 
 
 def l7_non_weth(w):
-    """judge_v2 L7 check, but WETH wrap/unwrap (mint/burn of WETH) is not liquidation evidence."""
+    """auditor L7 check, but WETH wrap/unwrap (mint/burn of WETH) is not liquidation evidence."""
     txs = J._txs(w)
     if not any(t.get("token_transfers") for t in txs):
         return "abstain", "no token transfer data"
@@ -70,7 +71,7 @@ AGGREGATORS_C2 = PUBLIC_ROUTERS | {"0x111111125421ca6dc452d289314280a0f8842a65",
 
 
 def l4_not_aggregator(w):
-    """judge_v2 L4 pair search (same contract + same function, different senders, attacker gasPrice >= victim),
+    """auditor L4 pair search (same contract + same function, different senders, attacker gasPrice >= victim),
     but the shared contract must not be a public swap router/aggregator (real L4: 2810/2810 target the OpenSea exchange)."""
     txs = [t for t in J._txs(w) if J._h(t.get("to")) not in AGGREGATORS_C2]
     if J._pair_front(txs, gp_strict=False, same_to=True, same_sel=True, nongeneric=True):
@@ -95,6 +96,12 @@ def reload_receipts():
     _REC = None
 
 
+def add_receipts(rec):
+    """make newly fetched / reused receipts visible to the receipt-based rules IN MEMORY (same entries
+    reload_receipts() + a re-read of every cache file would give, without re-reading ~107 MB per L6/L7 answer)."""
+    _receipts().update(rec or {})
+
+
 def l67_liq_event(w):
     """L6 and L7 both contain a liquidation by definition: no Aave/Compound liquidation event log in any tx -> veto."""
     import log_tool as l67_tool
@@ -107,6 +114,7 @@ def l67_liq_event(w):
     return "veto", "no liquidation event log in any tx of the window"
 
 
+# "judge_v2" = the auditor's own check for the class (agent/auditor.py), run inside the agent as a guard rule
 CHECKS = {"judge_v2": None, "l1_not_router": l1_not_router, "l7_non_weth": l7_non_weth, "l67_liq_event": l67_liq_event, "l4_not_aggregator": l4_not_aggregator}
 import live_rules as _LR                                   # live feedback-loop cycles (candidate checks)
 CHECKS.update(_LR.CHECKS)

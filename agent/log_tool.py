@@ -8,7 +8,7 @@ Topics copied from 2- Mining liquidation cases/phase10_atomic_sandwich_detector.
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
-import json, sys, time, threading
+import json, os, sys, time, threading
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import requests
@@ -28,13 +28,17 @@ SWAP = {"0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
         "0xb2e76ae99761dc136e598d4a629bb347eccb9532a5f8bbd72e18467c3c34cc98"}
 ANSWER_UPDATED = "0x0559884fd3a460db3073b7fc896cc77986f16e378210ded43186175bf646fc5f"
 ORACLE_SEL = {"0xc9807539", "0x202ee0ed"}
-CACHE = __import__('paths').RECEIPTS / "receipts_cache.jsonl"   # live receipts fetched by the tool
+# L67_RECEIPT_CACHE = file that fetched receipts are appended to (and read);
+# L67_RECEIPT_CACHE_READONLY = extra files (os.pathsep-separated) that are only read.
+CACHE = (Path(os.environ["L67_RECEIPT_CACHE"]) if os.environ.get("L67_RECEIPT_CACHE")
+         else _paths.RECEIPTS / "receipts_cache.jsonl")   # live receipts fetched by the tool
+CACHE_READONLY = [Path(x) for x in os.environ.get("L67_RECEIPT_CACHE_READONLY", "").split(os.pathsep) if x]
 _key = lambda t: (t.get("blockNumber") or 0, t.get("transactionIndex") or 0)
 
 
 def load_cache(extra=()):
     rec = {}
-    for p in (CACHE, *extra):
+    for p in (*CACHE_READONLY, _paths.LABELLED_EXTRA_RECEIPTS, CACHE, *extra):
         p = Path(p)
         if p.exists():
             for l in open(p):
@@ -43,6 +47,33 @@ def load_cache(extra=()):
                 except Exception:
                     pass
     return rec
+
+
+def _hx(x):
+    if hasattr(x, "hex") and not isinstance(x, str):
+        x = x.hex()
+    s = str(x or "").lower()
+    return s if s.startswith("0x") else "0x" + s
+
+
+def from_block_receipts(br, hashes=None):
+    """receipts already fetched by the window builder (event_anchored_window._block_receipts format,
+    web3-formatted logs) -> this tool's cache format {hash, status, logs[i, a, t]}, the same fields fetch() stores."""
+    want = None if hashes is None else {str(h).lower() for h in hashes}
+    out = {}
+    for h, d in (br or {}).items():
+        h = str(h).lower()
+        if want is not None and h not in want:
+            continue
+        logs = []
+        for lg in d.get("logs") or []:
+            g = lg.get if hasattr(lg, "get") else (lambda k, dflt=None: getattr(lg, k, dflt))
+            li = g("logIndex")
+            logs.append({"i": int(li, 16) if isinstance(li, str) else int(li or 0), "a": _hx(g("address")),
+                         "t": [_hx(t) for t in (g("topics") or [])]})
+        st = d.get("status")
+        out[h] = {"hash": h, "status": hex(int(st)) if st is not None else None, "logs": logs}
+    return out
 
 
 def fetch(hashes, rec, workers=8, rps=12):

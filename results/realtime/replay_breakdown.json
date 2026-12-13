@@ -1,0 +1,142 @@
+{
+ "run": "replay1199_3a.jsonl",
+ "mode": "replay",
+ "blocks": 1199,
+ "decision_s": {
+  "mean": 5.956,
+  "p50": 5.781,
+  "p95": 9.621,
+  "n": 1199
+ },
+ "components": {
+  "start_wait_s": {
+   "mean": 0.003,
+   "p50": 0.003,
+   "p95": 0.005,
+   "n": 1199
+  },
+  "node_fetch_s": {
+   "mean": 0.0,
+   "p50": 0.0,
+   "p95": 0.0,
+   "n": 1199
+  },
+  "construction_s": {
+   "mean": 0.451,
+   "p50": 0.422,
+   "p95": 0.706,
+   "n": 1199
+  },
+  "fetch_plus_construction_s": {
+   "mean": 0.451,
+   "p50": 0.422,
+   "p95": 0.706,
+   "n": 1199
+  },
+  "prompt_prep_s": {
+   "mean": 0.117,
+   "p50": 0.115,
+   "p95": 0.172,
+   "n": 1199
+  },
+  "queue_prev_blocks_s": {
+   "mean": 0.01,
+   "p50": 0.002,
+   "p95": 0.006,
+   "n": 1199
+  },
+  "queue_same_block_s": {
+   "mean": 4.819,
+   "p50": 4.65,
+   "p95": 8.056,
+   "n": 1199
+  },
+  "queue_interleaved_s": {
+   "mean": 0.01,
+   "p50": 0.01,
+   "p95": 0.016,
+   "n": 1199
+  },
+  "model_own_s": {
+   "mean": 0.516,
+   "p50": 0.379,
+   "p95": 1.578,
+   "n": 1199
+  },
+  "verification_s": {
+   "mean": 0.03,
+   "p50": 0.026,
+   "p95": 0.053,
+   "n": 1199
+  },
+  "other_s": {
+   "mean": 0.0,
+   "p50": 0.0,
+   "p95": 0.0,
+   "n": 1199
+  }
+ },
+ "share_of_mean_decision": {
+  "start_wait_s": 0.001,
+  "node_fetch_s": 0.0,
+  "construction_s": 0.076,
+  "prompt_prep_s": 0.02,
+  "queue_prev_blocks_s": 0.002,
+  "queue_same_block_s": 0.809,
+  "queue_interleaved_s": 0.002,
+  "model_own_s": 0.087,
+  "verification_s": 0.005,
+  "other_s": 0.0
+ },
+ "model_block_total_s": {
+  "mean": 5.336,
+  "p50": 5.13,
+  "p95": 8.759,
+  "n": 1199
+ },
+ "layer_s": {
+  "mean": 0.092,
+  "p50": 0.079,
+  "p95": 0.24,
+  "n": 1199
+ },
+ "receipts_fetch_s": {
+  "mean": 0.12,
+  "p50": 0.095,
+  "p95": 0.275,
+  "n": 1199
+ },
+ "throughput": {
+  "block_range": [
+   26612458,
+   26613656
+  ],
+  "blocks_in_range": 1199,
+  "blocks_with_checked_windows": 1199,
+  "blocks_produced_per_min_chain": 5.0,
+  "blocks_arrived_per_min": 4.996,
+  "blocks_finished_per_min": 4.998,
+  "drain_after_last_arrival_s": 4.8
+ },
+ "backlog": {
+  "third_1": {
+   "decision_mean_s": 5.59,
+   "queue_prev_mean_s": 0.01,
+   "backlog_blocks_mean": 0.0,
+   "backlog_blocks_max": 1
+  },
+  "third_2": {
+   "decision_mean_s": 6.06,
+   "queue_prev_mean_s": 0.01,
+   "backlog_blocks_mean": 0.01,
+   "backlog_blocks_max": 1
+  },
+  "third_3": {
+   "decision_mean_s": 6.22,
+   "queue_prev_mean_s": 0.01,
+   "backlog_blocks_mean": 0.01,
+   "backlog_blocks_max": 1
+  },
+  "queue_prev_slope_s_per_100_blocks": -0.0
+ }
+}

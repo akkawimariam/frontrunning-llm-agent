@@ -1,9 +1,9 @@
 """
 feedback_layer.py (2026-10-05) -- the feedback loop's FINAL, FROZEN output wired into the live pipeline.
 
-What it is (results: feedback_loop_ab/loop_v3/, memory loop-v3-status.md):
-  v23 (frozen) + tier-2 RAG with the learned RAG rules  ->  L6/L7 receipt-log tool  ->  8 learned guard rules.
-  Full test 0.925 -> 0.9425 acc (macro-F1 .914 -> .946); 800 held-out live windows: 92 -> 7 published alarms.
+What it is (Section 4.4.1):
+  fine-tuned model + tier-3 RAG with the retained rule texts  ->  L6/L7 log tool  ->  the guard rules of GUARD_RULES
+  (final agent: agent/rules/guard_rules.json, 21 rules; replay agent: guard_rules_replay.json, 8 rules).
 
 Called instead of verdict_rules.apply_attack_evidence_publish_bar() by fast_lane / escalation_lane via publish().
 
@@ -16,7 +16,11 @@ Environment switches (read at call time):
                                                    learned RAG rules (only if the caller has not set them already)
   FEEDBACK_LAYER_RECEIPTS  on (default) | off   -- fetch receipt logs (RPC) for L6/L7 answers; off = use cached receipts
                                                    only (the log tool then abstains on uncached windows) -> no extra RPC
-  FEEDBACK_LAYER_LOG       path of the side log (default feedback_loop_ab/loop_v3/live_feedback_log.jsonl)
+  FEEDBACK_LAYER_LOG       path of the side log (default under work/)
+  FEEDBACK_LAYER_REUSE_RECEIPTS     on | off (default) -- use the receipts the window builder already fetched
+                                    (passed as apply_feedback_layer(..., receipts=)); RPC only for the rest
+  FEEDBACK_LAYER_RECEIPTS_IN_MEMORY on | off (default) -- add new receipts to the guard rules' cache in memory
+                                    instead of guard.reload_receipts() (which re-reads every cache file on the next check)
 
 Rules are FROZEN here: nothing is reviewed or added during a live run. Every non-benign answer the layer handles is
 appended to the side log (model label, log-tool relabel, blocking rule, final label, frozen-auditor verdict, timing)
@@ -57,7 +61,7 @@ def enabled() -> bool:
 
 def _ensure_rag_env():
     if enabled() and _on("FEEDBACK_LAYER_RAG"):
-        os.environ.setdefault("CLEAN_LOOP_RULES", str(_paths_cfg.RULE_TEXTS_REPLAY))
+        os.environ.setdefault("CLEAN_LOOP_RULES", str(_paths_cfg.RULE_TEXTS_FINAL))
         os.environ.setdefault("CLEAN_LOOP_EXAMPLES", str(_paths_cfg.RULE_EXAMPLES_EMPTY))
 
 
@@ -101,7 +105,7 @@ def _set_label(report, new, reason, rule_id=None):
     report["caveats"] = f"{cav} {note}".strip() if cav else note
 
 
-def apply_feedback_layer(report: dict, window: dict) -> dict:
+def apply_feedback_layer(report: dict, window: dict, receipts: dict = None) -> dict:
     """Measured final system on one report (mutates and returns it)."""
     t0 = time.time()
     lab = report.get("predicted_label")
@@ -117,8 +121,18 @@ def apply_feedback_layer(report: dict, window: dict) -> dict:
     if lab in ("6", "7"):
         if _on("FEEDBACK_LAYER_RECEIPTS"):
             tf = time.time()
-            l67_tool.fetch([t.get("hash") for t in window.get("transactions") or [] if isinstance(t, dict) and t.get("hash")], rec)
-            guard.reload_receipts()
+            hs = [t.get("hash") for t in window.get("transactions") or [] if isinstance(t, dict) and t.get("hash")]
+            if receipts and _on("FEEDBACK_LAYER_REUSE_RECEIPTS", "off"):   # the builder's receipts, no RPC
+                got = {h.lower(): receipts[h.lower()] for h in hs if h.lower() in receipts and h.lower() not in rec}
+                rec.update(got); info["receipts_reused"] = len(got)
+            before = set(rec)
+            l67_tool.fetch(hs, rec)
+            if _on("FEEDBACK_LAYER_RECEIPTS_IN_MEMORY", "off"):
+                guard.add_receipts({h.lower(): rec[h.lower()] for h in hs if h.lower() in rec})
+            else:
+                guard.reload_receipts()
+            if _on("FEEDBACK_LAYER_REUSE_RECEIPTS", "off") or _on("FEEDBACK_LAYER_RECEIPTS_IN_MEMORY", "off"):
+                info["receipts_fetched"] = len(set(rec) - before)
             fetched_ms = int((time.time() - tf) * 1000)
         new, why = l67_tool.decide(window, rec)
         info["log_tool"] = why

@@ -1,38 +1,37 @@
-"""Feedback-loop ablation on unlabelled LIVE traffic (CPU, no model call).
-Every recorded raw alarm of the 6 live cycles (loop_live/lv<k>_fbwindows.jsonl, rebuilt windows) is passed through
-  none     = model label + log tool (as recorded live), no guard rules
-  8 rules  = + the 8 replay-loop rules (loop_v3/guard_rules.json)
-  22 rules = + the final 22 live rules (loop_live/lv_rules_5.json)
-and every alarm that stays published is judged exactly like lv_post.py: frozen auditor veto -> confirmed mistake,
-otherwise the frozen review checklist (review_standard.py) with the role resolver and the recorded receipts.
-Guard rules that need receipts (L6/L7 liquidation-event checks) use the recorded live receipts of that cycle.
-Rates are per 1,000 checked windows of each cycle (windows_checked from lv<k>_summary.json).
-usage: thesis_env python live_alarm_check.py  -> live_alarm_check.json
+"""Live alarm rates of the deployed agent on the 6,099 checked windows of the six live cycles (Section 6.5.2; CPU).
 
-Role in the review procedure (docs/REVIEW_PROCEDURE.md): run on 19 Oct 2026, after the six live cycles (originally
-ablation/live_alarm_check.py). It judges all 2,480 recorded raw alarms, not only those published during the cycles,
-with the auditor and the checklist script (review_checklist.py), not by manual review. Without guard rules this
-gives 1,411 auditor vetoes and 1,069 checklist verdicts (991 mistake, 67 consistent, 11 unclear)."""
+Model labels of the deployed agent (results/model_outputs/live_cycles_deployed.jsonl; tier 3, six rule texts, deployed path) ->
+log tool on the recorded receipts -> no rules / the 8 replay rules / all 21 rules. Every alarm that stays published is judged by
+the fixed auditor (veto = mistake) and otherwise by the fixed review checklist script with the role resolver, as in
+agent/feedback/live_cycle_review.py. Rates are per 1,000 checked windows and are review-estimated: live windows have no labels.
+The windows without an alarm are not judged. Needs the rebuilt windows (evaluation/build_live_cycle_windows.py) and the recorded
+node responses of the cycles; the stored result is results/scores/live_alarm_rates.json.
+usage: python evaluation/live_alarm_rates.py [--raw <jsonl>]   -> work/results/live_alarm_rates.json"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
-import json, sys, gzip, collections
-from pathlib import Path
-HERE = _paths.RESULTS
-LV = _paths.FEEDBACK_LIVE; RES = _paths.REALTIME   # lv<k> cycle state and live-run outputs
-import guard_rules as guard
+import argparse, json, gzip, collections, os
+os.environ.setdefault("GUARD_RULES", str(_paths.GUARD_RULES_FINAL))
+import guard_rules as guard, log_tool
 import auditor as J
 from review_checklist import review
 from role_resolver import RoleResolver
+LV, RES = _paths.FEEDBACK_LIVE, _paths.REALTIME
 
+ap = argparse.ArgumentParser()
+ap.add_argument("--raw", default=str(_paths.STORED_OUTPUTS / "live_cycles_deployed.jsonl"))
+ap.add_argument("--out", default=str(_paths.RESULTS / "live_alarm_rates.json"))
+a = ap.parse_args()
 rr = RoleResolver.load(_paths.ROLE_RESOLVER_PKL, _paths.ROLE_RESOLVER_PARAMS)
-RULESETS = {"none": [], "8 rules": json.load(open(_paths.GUARD_RULES_REPLAY)), "22 rules": json.load(open(_paths.GUARD_RULES_FINAL))}
+FIN = json.load(open(_paths.GUARD_RULES_FINAL)); REP = [r for r in FIN if not str(r["added_after_cycle"]).startswith("live")]
+RULESETS = {"none": [], f"{len(REP)} replay rules": REP, f"{len(FIN)} rules (final)": FIN}
 strip = lambda w: {"transactions": [{k: v for k, v in t.items() if k != "role"} for t in w["transactions"]]}
 h = lambda x: (x or "").lower()
-LOGTOOL = {"swap-before-liquidation in one tx": "7", "liquidation after oracle update, no swap before it": "6"}
+ATT = tuple(str(i) for i in range(8))
 
 
 def receipts(k):
+    """recorded receipts of cycle k, in the log_tool cache format (hash, status, logs[i, a, t])"""
     rec = {}
     with gzip.open(RES / f"lv{k}.rpc.jsonl.gz", "rt", encoding="utf-8") as f:
         for line in f:
@@ -41,24 +40,34 @@ def receipts(k):
                 continue
             res = (json.loads(d["r"]) if isinstance(d["r"], str) else d["r"]).get("result")
             for r in (res if isinstance(res, list) else [res] if res else []):
-                rec[h(r.get("transactionHash"))] = {"logs": [{"a": lg.get("address"), "t": lg.get("topics") or []} for lg in r.get("logs") or []]}
+                hh = h(r.get("transactionHash"))
+                rec[hh] = {"hash": hh, "status": r.get("status"),
+                           "logs": [{"i": int(lg.get("logIndex") or "0x0", 16), "a": h(lg.get("address")), "t": [h(t) for t in lg.get("topics") or []]}
+                                    for lg in r.get("logs") or []]}
     return rec
 
 
-out = {"per_cycle": {}, "pooled": {}}
-tot = {n: collections.Counter() for n in RULESETS}; tot_windows = 0
+W = json.load(open(LV / "live_windows.json", encoding="utf-8"))
+PRED = {r["window_id"]: str(r["pred"]) for r in map(json.loads, open(a.raw, encoding="utf-8"))}
+assert set(PRED) == {w["window_id"] for w in W}, "the model outputs do not cover all windows"
+out = {"source": _pl.Path(a.raw).name, "rule_set_file": "agent/rules/guard_rules.json", "per_cycle": {}, "pooled": {},
+       "agreement_with_recorded_live_label": {}}
+tot = {n: collections.Counter() for n in RULESETS}; tot_windows = 0; agree = collections.Counter()
 for k in range(1, 7):
-    rec = receipts(k); guard._REC = rec                                   # liquidation-event rules see live receipts
-    fb = [json.loads(l) for l in open(RES / f"lv{k}_feedback_log.jsonl", encoding="utf-8")]
-    fbw = [json.loads(l) for l in open(LV / f"lv{k}_fbwindows.jsonl", encoding="utf-8")]
+    rec = receipts(k); guard._REC = rec
     n = json.load(open(LV / f"lv{k}_summary.json"))["windows_checked"]; tot_windows += n
-    C = {name: collections.Counter() for name in RULESETS}
-    for r in fbw:
-        m = r["model_label"]
-        if m in ("benign", "None", "parse_fail"):
+    C = {name: collections.Counter() for name in RULESETS}; raw_alarms = 0; lt = collections.Counter()
+    for w in (x for x in W if x["live_cycle"] == k):
+        m = PRED[w["window_id"]]
+        agree["same"] += m == str(w["live_recorded_label"]); agree["n"] += 1
+        agree[f"recorded {w['live_recorded_label']} -> now {m}"] += 1
+        if m not in ATT:
             continue
-        lab = LOGTOOL.get(fb[r["i"]].get("log_tool") or "", m) if m in ("6", "7") else m
-        w = r["window"]; sw = strip(w)
+        raw_alarms += 1
+        lab = m
+        if m in ("6", "7"):
+            d = log_tool.decide(w, rec); lt[d[1]] += 1; lab = d[0] or m
+        sw = strip(w)
         for name, rules in RULESETS.items():
             new = guard.apply(sw, lab, rules)[0] if rules else lab
             if new == "benign":
@@ -66,14 +75,18 @@ for k in range(1, 7):
             av, _ = J.judge(w, new)
             v = "mistake" if av == "veto" else review(w, new, rr.resolve(w, new, receipts=rec), rec)[0]
             C[name]["published"] += 1; C[name][v] += 1; C[name][f"L{new}_published"] += 1
-    out["per_cycle"][k] = {"windows": n, "raw_alarms": sum(1 for r in fbw if r["model_label"] not in ("benign", "None", "parse_fail")),
+    out["per_cycle"][k] = {"windows": n, "windows_scored": sum(1 for x in W if x["live_cycle"] == k), "raw_alarms": raw_alarms,
+                           "log_tool": dict(lt),
                            **{name: {"published_per_1000": round(1000 * c["published"] / n, 1), "mistakes_per_1000": round(1000 * c["mistake"] / n, 1),
                                      "consistent_per_1000": round(1000 * c["consistent"] / n, 1), **dict(c)} for name, c in C.items()}}
     for name in RULESETS:
         tot[name].update(C[name])
-    print(k, {name: (v["published_per_1000"], v["mistakes_per_1000"], v["consistent_per_1000"]) for name, v in out["per_cycle"][k].items() if isinstance(v, dict)}, flush=True)
+    print(k, raw_alarms, {name: (v["published_per_1000"], v["mistakes_per_1000"], v["consistent_per_1000"]) for name, v in out["per_cycle"][k].items() if isinstance(v, dict) and "published_per_1000" in v}, flush=True)
 out["pooled"] = {name: {"windows": tot_windows, "published_per_1000": round(1000 * c["published"] / tot_windows, 1),
                         "mistakes_per_1000": round(1000 * c["mistake"] / tot_windows, 1), "consistent_per_1000": round(1000 * c["consistent"] / tot_windows, 1),
                         "mistake_share_of_published": round(c["mistake"] / max(1, c["published"]), 3), **dict(c)} for name, c in tot.items()}
-json.dump(out, open(_paths.RESULTS / "live_alarm_rates.json", "w"), indent=1)
-print(json.dumps(out["pooled"], indent=1))
+out["raw_alarms_total"] = sum(v["raw_alarms"] for v in out["per_cycle"].values())
+out["agreement_with_recorded_live_label"] = {"same_label": agree["same"], "n": agree["n"],
+                                             "transitions": {k: v for k, v in sorted(agree.items(), key=lambda kv: -kv[1]) if "->" in k}}
+json.dump(out, open(a.out, "w"), indent=1)
+print(json.dumps(out["pooled"], indent=1)); print("raw alarms", out["raw_alarms_total"], "agreement", agree["same"], "/", agree["n"])

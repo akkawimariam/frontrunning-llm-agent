@@ -76,6 +76,15 @@ RETRY_BASE_DELAY_SEC = 1.0
 RETRY_MAX_DELAY_SEC = 30.0
 MAX_TX_CACHE_SIZE = 2000
 MAX_RECEIPT_CACHE_SIZE = 2000
+# Receipt reuse (Section 4.4.3, opt-in): the event-anchored builder already fetches every receipt of the
+# window blocks with ONE eth_getBlockReceipts call per block. When REUSE_BLOCK_RECEIPTS is True, those
+# receipts are indexed by tx hash (seed_block_receipts) and _get_receipt_logs serves them instead of one
+# eth_getTransactionReceipt call per tx. Same web3-formatted receipt objects -> same logs/status/gasUsed.
+REUSE_BLOCK_RECEIPTS = False
+MAX_BLOCK_RECEIPT_INDEX = 20000
+_BLOCK_RECEIPT_INDEX: "OrderedDict[str, Dict]" = None  # type: ignore
+_BLOCK_RECEIPT_STATS = {"served": 0, "rpc": 0}
+
 # Lean blocks (hash/from/to/input/index) for rolling lookback overlap.
 # lookback=3 reuses 2/3 blocks each step; keep a tip-relative ring so we
 # do not re-call eth_getBlockByNumber for those overlaps. Also covers
@@ -589,6 +598,20 @@ def _rate_limited(func, *args, **kwargs):
     return _retry_rpc(func, *args, **kwargs)
  
  
+def seed_block_receipts(block_receipts: Dict[str, dict]) -> None:
+    """Index one block's receipts ({tx_hash: {status, gasUsed, logs, ...}} as returned by
+    event_anchored_window._block_receipts) so _get_receipt_logs can reuse them (REUSE_BLOCK_RECEIPTS)."""
+    global _BLOCK_RECEIPT_INDEX
+    with _CHAIN_STATE["cache_lock"]:
+        if _BLOCK_RECEIPT_INDEX is None:
+            _BLOCK_RECEIPT_INDEX = OrderedDict()
+        for h, d in (block_receipts or {}).items():
+            _BLOCK_RECEIPT_INDEX[str(h).lower()] = d
+            _BLOCK_RECEIPT_INDEX.move_to_end(str(h).lower())
+        while len(_BLOCK_RECEIPT_INDEX) > MAX_BLOCK_RECEIPT_INDEX:
+            _BLOCK_RECEIPT_INDEX.popitem(last=False)
+
+
 def _get_receipt_logs(w3, tx_hash: str) -> Optional[Dict]:
     """Fetch + cache receipt logs/status. Same cache pattern as the
     enrichment script."""
@@ -598,6 +621,16 @@ def _get_receipt_logs(w3, tx_hash: str) -> Optional[Dict]:
         if tx_hash in cache:
             cache.move_to_end(tx_hash)
             return cache[tx_hash]
+        if REUSE_BLOCK_RECEIPTS and _BLOCK_RECEIPT_INDEX is not None:
+            hit = _BLOCK_RECEIPT_INDEX.get(str(tx_hash).strip().lower())
+            if hit is not None:
+                out = {"logs": list(hit["logs"]), "status": hit["status"], "gasUsed": hit["gasUsed"]}
+                cache[tx_hash] = out
+                while len(cache) > MAX_RECEIPT_CACHE_SIZE:
+                    cache.popitem(last=False)
+                _BLOCK_RECEIPT_STATS["served"] += 1
+                return out
+        _BLOCK_RECEIPT_STATS["rpc"] += 1
 
     def _do():
         receipt = w3.eth.get_transaction_receipt(tx_hash)

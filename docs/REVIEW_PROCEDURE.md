@@ -1,9 +1,9 @@
 # Alarm review procedure (feedback loop, Section 4.4.2)
 
 This note describes how the published alarms of the feedback loop were judged, in the replay cycles
-(`agent/feedback/replay_cycle_review.py`, cycle state in `FEEDBACK_REPLAY`, originally `loop_v3/`) and in the
-live cycles (`agent/feedback/live_cycle_review.py`, cycle state in `FEEDBACK_LIVE`, originally `loop_live/`).
-It also documents the review files these scripts write.
+(`agent/feedback/replay_cycle_review.py`, cycle state in `FEEDBACK_REPLAY`) and in the
+live cycles (`agent/feedback/live_cycle_review.py`, cycle state in `FEEDBACK_LIVE`).
+It also documents the review files these scripts write, which are stored unchanged in `results/feedback_records/`.
 
 ## Procedure
 
@@ -20,7 +20,7 @@ auditor in each cycle were reviewed by hand.
    non-vetoed alarms in that cycle's review list. She was the only reviewer and applied the class definitions and
    the fixed per-class checklist listed below.
 4. **Checklist script (consistency check).** The same per-class checklist is implemented in
-   `agent/review_checklist.py` (originally `review_standard.py`). It returns `mistake`, `consistent` or `unclear`.
+   `agent/review_checklist.py`. It returns `mistake`, `consistent` or `unclear`.
    The author reports that she ran it on the reviewed alarms as a consistency check of her verdicts and that the
    two agreed.
 
@@ -61,24 +61,36 @@ was written (9 Oct 2026), so no checklist-script verdicts were recorded for them
 
 ### Live cycles (1-6)
 
-`live_cycle_review.py <k>` (originally `lv_post.py`) runs at the end of live cycle *k*. For every published
+`live_cycle_review.py <k>` runs at the end of live cycle *k*. For every published
 alarm it runs the auditor, and for alarms the auditor does not veto it runs `review_checklist.review`. It names the
 transactions with the role resolver and uses the receipts recorded during the run. The per-alarm result is
 written to `lv<k>_review.jsonl`, and the per-cycle counts are written to `lv<k>_summary.json` and `lv_metrics.jsonl`.
 
-### Pooled live alarm rates (Section 6.5)
+### Live alarm rates of the final agent (Section 6.5.2)
 
-The pooled figures over all 2,480 raw live alarms were computed on 19 Oct 2026 by the auditor plus
-`review_checklist.py`, through `evaluation/live_alarm_rates.py` (originally `ablation/live_alarm_check.py`), not by
-manual review. The script takes all recorded raw alarms of the six cycles (6,099 windows), not only the published
-ones, and applies three rule sets: none, the 8 replay rules and the final 22 rules. It judges every alarm that stays
-published in the same way as `live_cycle_review.py`: an auditor veto is a mistake, otherwise the alarm gets the
-checklist script's verdict. Without guard rules, the 2,480 alarms split into 1,411 auditor vetoes and 1,069
-checklist verdicts (991 mistake, 67 consistent, 11 unclear). The script writes `live_alarm_check.json`.
+The live rates in the paper come from `evaluation/live_alarm_rates.py`. The 6,099 checked windows of the six live cycles were
+rebuilt and classified again with the deployed agent (tier 3, 6 rule texts), which raises 1,126 alarms before the guard rules.
+Every alarm that stays published under a rule set (none, the 8 replay rules, all 21 rules) is judged by the auditor, where a veto is
+a mistake, and otherwise by `review_checklist.py`. Without guard rules, 1,114 of the 1,126 alarms are mistakes and 12 are consistent
+with their class. These verdicts are the output of the two scripts; the alarms of this relabelled run were not reviewed by hand.
+Aggregated result: `results/scores/live_alarm_rates.json`.
 
-The checklist was validated on labelled test windows before the first live cycle
-(`evaluation/validate_review_checklist.py`). It calls 4.6 % of real attacks mistakes when they are judged under
-their true label.
+### Decisions on rules and texts
+
+The decisions that define the final agent were made on training and validation data for all candidates of all cycles
+(`agent/feedback/decide_rules.py`, `agent/feedback/gate_rule_texts.py`; results in
+`results/feedback_records/rule_decisions_validation.json` and `results/gate/gate_decisions.json`). They replace the decisions taken
+while the cycles ran, whose notes (`rule_decisions.jsonl`, `cycle<k>_summary.json`) also contain test-set scores.
+
+### Check of the checklist on labelled windows
+
+`evaluation/validate_review_checklist.py <val|test>` judges labelled attacks under their true label and counts how many the
+checklist calls mistakes (`results/scores/review_checklist_{val,test}.json`):
+
+| Split | Attacks called mistakes | Highest class |
+|---|---|---|
+| Validation | 82 of 1,918 (4.3 %) | suppression, 17.6 % |
+| Test | 88 of 1,909 (4.6 %) | suppression, 10.5 % |
 
 ## Data dictionary
 

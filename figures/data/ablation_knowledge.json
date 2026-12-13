@@ -1,23 +1,23 @@
 {
- "source": "evaluation/ablation_knowledge.py",
+ "source": "evaluation/ablation_knowledge.py (test)",
  "conditions": {
   "tier0": {
    "windows": 2280,
-   "accuracy": 0.9017543859649123,
-   "macro_f1": 0.8993010970113536,
+   "accuracy": 0.9039473684210526,
+   "macro_f1": 0.9006776386694038,
    "f1_per_class": {
-    "0": 0.9345132743362832,
-    "1": 0.9194630872483222,
+    "0": 0.9326241134751773,
+    "1": 0.9269102990033222,
     "2": 0.9311926605504587,
     "3": 0.9382151029748285,
-    "4": 0.9427168576104746,
-    "5": 0.8205128205128205,
-    "6": 0.9027777777777778,
-    "7": 0.8820960698689957,
-    "benign": 0.8222222222222223
+    "4": 0.9409836065573771,
+    "5": 0.8280254777070063,
+    "6": 0.9040139616055846,
+    "7": 0.8763557483731019,
+    "benign": 0.8277777777777777
    },
-   "false_alarm_rate_benign": 0.20215633423180593,
-   "unparseable_share": 0.0021929824561403508
+   "false_alarm_rate_benign": 0.1967654986522911,
+   "unparseable_share": 0.0
   },
   "tier1": {
    "windows": 2280,
@@ -91,72 +91,5 @@
    "false_alarm_rate_benign": 0.2210242587601078,
    "unparseable_share": 0.0013157894736842105
   }
- },
- "mcnemar": {
-  "tier1 vs tier0": {
-   "only_first_correct": 105,
-   "only_second_correct": 54,
-   "p_value": 6.414875414958314e-05
-  },
-  "tier2 vs tier0": {
-   "only_first_correct": 109,
-   "only_second_correct": 56,
-   "p_value": 4.4872548949118055e-05
-  },
-  "tier3 vs tier0": {
-   "only_first_correct": 100,
-   "only_second_correct": 65,
-   "p_value": 0.007929770979503032
-  },
-  "tier2 vs tier1": {
-   "only_first_correct": 38,
-   "only_second_correct": 36,
-   "p_value": 0.9075606176124987
-  },
-  "tier3 vs tier2": {
-   "only_first_correct": 45,
-   "only_second_correct": 63,
-   "p_value": 0.10143273504110499
-  },
-  "tier3 vs tier1": {
-   "only_first_correct": 43,
-   "only_second_correct": 59,
-   "p_value": 0.13709880575603417
-  },
-  "wrong_label vs tier0": {
-   "only_first_correct": 53,
-   "only_second_correct": 267,
-   "p_value": 1.685754480494238e-35
-  },
-  "wrong_label vs tier2": {
-   "only_first_correct": 36,
-   "only_second_correct": 303,
-   "p_value": 9.686585670067405e-54
-  }
- },
- "router": {
-  "attack_windows_true_class_routed": 0.8889470927187009,
-  "per_class_true_class_routed": {
-   "0": 0.8277027027027027,
-   "1": 0.7837837837837838,
-   "2": 0.9136363636363637,
-   "3": 0.9820627802690582,
-   "4": 1.0,
-   "5": 0.5909090909090909,
-   "6": 0.9966666666666667,
-   "7": 0.7819905213270142
-  },
-  "per_class_no_signal": {
-   "0": 0.060810810810810814,
-   "1": 0.016891891891891893,
-   "2": 0.0,
-   "3": 0.0,
-   "4": 0.0,
-   "5": 0.13636363636363635,
-   "6": 0.0,
-   "7": 0.037914691943127965
-  },
-  "test_windows_without_routing_signal": 0.018859649122807017,
-  "benign_windows_routed_to_an_attack_class": 0.9919137466307277
  }
 }

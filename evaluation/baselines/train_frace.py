@@ -5,8 +5,7 @@ accuracy_k / sum_j accuracy_j (Algorithm 1). Paper: weights from cross-validated
 our validation split (the split exists for exactly this; test is never used for any choice).
 
 Tuning: Bayesian optimisation (scikit-optimize BayesSearchCV, Gaussian-process surrogate) over the Table 3 search
-space, one search per base model, N_ITER points each, objective = validation macro-F1 (same objective as the
-Varun baseline), seed 0. PredefinedSplit = train vs validation; the chosen model is refit on TRAIN only.
+space, one search per base model, N_ITER points each, objective = validation macro-F1 seed 0. PredefinedSplit = train vs validation; the chosen model is refit on TRAIN only.
 Table 3 (column re-aligned: the PDF prints the search-space column two rows high; the best values fall inside
 the re-aligned ranges):
   GradientBoosting max_depth Integer(100,300), n_estimators Integer(100,300)
@@ -33,7 +32,7 @@ from sklearn.exceptions import ConvergenceWarning
 from xgboost import XGBClassifier
 from skopt import BayesSearchCV
 from skopt.space import Integer, Real
-from baselines_common import mcnemar, basis, OUT, LABELS, BENIGN
+from baselines_common import OUT, LABELS, BENIGN
 
 N_ITER = 40; SEEDS = [0, 1, 2, 3, 4]; MODELS = ["xgb", "gb", "rf", "mlp"]
 SPACE = {"gb": {"max_depth": Integer(100, 300), "n_estimators": Integer(100, 300)},
@@ -126,7 +125,7 @@ def main(variant):
                                  "val_macro_f1": float(s)} for p, s in zip(bs.cv_results_["params"], bs.cv_results_["mean_test_score"])]
         print(variant, m, out["chosen"][m], f"{time.time() - t1:.0f}s", flush=True)
     params = {m: {k: v for k, v in out["chosen"][m].items() if k != "val_macro_f1_seed0"} for m in MODELS}
-    B = basis(); true = B["true"]; models = {}
+    models = {}
     for sd in SEEDS:
         probs_v, probs_t, accs, single = [], [], [], {}
         for m in MODELS:
@@ -142,11 +141,8 @@ def main(variant):
             voting = max(vf1, key=vf1.get); out["chosen"]["voting"] = voting; out["chosen"]["voting_val_macro_f1"] = vf1
         pv, pt = ensemble(probs_v, accs, voting), ensemble(probs_t, accs, voting)
         pred = {i: LABELS[k] for i, k in zip(ids, pt)}
-        sub = {i: true[i] for i in ids}   # v2 / v2b: attack windows only
         out["runs"][sd] = {"weights_val_accuracy": dict(zip(MODELS, accs)),
                            "val": metrics(yva, pv, labs), "test": metrics(yte, pt, labs),
-                           "mcnemar_vs_A_v23_alone": mcnemar(sub, B["A_v23_alone"], pred),
-                           "mcnemar_vs_B_22_rules": mcnemar(sub, B["B_22_rules"], pred),
                            "single_models": single, "test_pred": pred}
         r = out["runs"][sd]["test"]
         print(variant, "seed", sd, "acc", round(r["accuracy"], 4), "mF1", round(r["macro_f1"], 4),

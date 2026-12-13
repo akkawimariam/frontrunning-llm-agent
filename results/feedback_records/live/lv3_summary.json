@@ -1,0 +1,71 @@
+{
+ "cycle": 3,
+ "blocks": 32,
+ "windows_checked": 1002,
+ "raw_alarms": 397,
+ "published": 49,
+ "confirmed_mistakes": 38,
+ "consistent": 11,
+ "unclear": 0,
+ "per_1000_windows": {
+  "raw": 396.2,
+  "published": 48.9,
+  "mistakes": 37.9,
+  "consistent": 11.0
+ },
+ "mistake_share_of_published": 0.776,
+ "by_label": {
+  "0": {
+   "published": 22,
+   "mistake": 15,
+   "consistent": 7
+  },
+  "1": {
+   "published": 25,
+   "mistake": 21,
+   "consistent": 4
+  },
+  "4": {
+   "published": 2,
+   "mistake": 2
+  }
+ },
+ "mistake_patterns": [
+  {
+   "label": "1",
+   "reason": "no complete front / victim / back triple could be named",
+   "n": 16
+  },
+  {
+   "label": "0",
+   "reason": "no victim transaction could be named",
+   "n": 10
+  },
+  {
+   "label": "0",
+   "reason": "attacker does not outbid the victim's gas price",
+   "n": 4
+  },
+  {
+   "label": "1",
+   "reason": "named legs are not front < victim < back in one block",
+   "n": 4
+  },
+  {
+   "label": "4",
+   "reason": "no victim transaction could be named",
+   "n": 2
+  },
+  {
+   "label": "0",
+   "reason": "victim succeeded and shares no calldata argument or token with the attacker",
+   "n": 1
+  },
+  {
+   "label": "1",
+   "reason": "victim and back leg do not trade the front leg's token",
+   "n": 1
+  }
+ ],
+ "windows_not_rebuilt": 0
+}

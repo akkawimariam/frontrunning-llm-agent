@@ -1,0 +1,533 @@
+{
+ "note": "Evidence metrics (Table 6) and confusion matrix of the model alone (Fig. 12) on the test windows (CPU).\n\nTwo systems: \"model alone\" (tier 3, roles = the model's own fields) and \"full pipeline\" (tier 3 + rule texts, log tool,\n21 guard rules, roles = role resolver), each scored on its FINAL label with the roles it names:\n  fabricated_hash   named role hash not in the window / all named hashes\n  invented_role     label right, the class or case has no such role, a hash named anyway / such role slots\n  wrong_story       final label a wrong attack class and victim, profit or oracle still named / such windows\n  strict / valid    label right: named = transaction of the window's case (attacker: any attacker leg) / strict, or the same role\n                    in another mined case of the class\n  contradiction     the explanation asserts a role that the answer's own field leaves empty; a property of the model's complete\n                    answer, computed by evaluation/trust_metrics.py (results/scores/trust_*.json)\nusage: python evaluation/evidence_metrics.py   -> work/results/evidence_metrics.json",
+ "rows": {
+  "model alone": {
+   "config": {
+    "src": "tier3",
+    "logtool": false,
+    "rules": null,
+    "roles_from": "none"
+   },
+   "correct": 2091,
+   "accuracy": 0.9171052631578948,
+   "macro_f1": 0.9139971487388707,
+   "precision": {
+    "0": 0.9716,
+    "1": 0.9311,
+    "2": 0.9467,
+    "3": 0.9563,
+    "4": 0.9702,
+    "5": 0.7326,
+    "6": 0.9714,
+    "7": 0.8105,
+    "benign": 0.8768
+   },
+   "recall": {
+    "0": 0.9257,
+    "1": 0.9595,
+    "2": 0.9682,
+    "3": 0.9821,
+    "4": 0.9865,
+    "5": 0.9545,
+    "6": 0.7933,
+    "7": 0.9526,
+    "benign": 0.8248
+   },
+   "f1": {
+    "0": 0.9481,
+    "1": 0.9451,
+    "2": 0.9573,
+    "3": 0.969,
+    "4": 0.9783,
+    "5": 0.8289,
+    "6": 0.8734,
+    "7": 0.8758,
+    "benign": 0.85
+   },
+   "support": {
+    "0": 296,
+    "1": 296,
+    "2": 220,
+    "3": 223,
+    "4": 297,
+    "5": 66,
+    "6": 300,
+    "7": 211,
+    "benign": 371
+   },
+   "confusion_labels": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "benign",
+    "invalid"
+   ],
+   "confusion_gold_rows": [
+    [
+     274,
+     6,
+     0,
+     0,
+     1,
+     0,
+     0,
+     2,
+     13,
+     0
+    ],
+    [
+     3,
+     284,
+     0,
+     0,
+     0,
+     0,
+     5,
+     1,
+     3,
+     0
+    ],
+    [
+     0,
+     0,
+     213,
+     0,
+     0,
+     0,
+     0,
+     0,
+     7,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     219,
+     0,
+     3,
+     1,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     2,
+     293,
+     0,
+     1,
+     0,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     0,
+     63,
+     0,
+     0,
+     3,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     238,
+     40,
+     15,
+     0
+    ],
+    [
+     0,
+     1,
+     0,
+     0,
+     0,
+     7,
+     0,
+     201,
+     1,
+     0
+    ],
+    [
+     5,
+     14,
+     12,
+     8,
+     8,
+     13,
+     0,
+     4,
+     306,
+     0
+    ]
+   ],
+   "attack": {
+    "attack_precision": 0.9667013527575442,
+    "attack_recall": 0.9732844421162913,
+    "detection_F1": 0.9699817280083529,
+    "TP": 1858,
+    "FN": 51,
+    "FP": 64,
+    "TN": 307,
+    "false_alarm_rate": 0.1725067385444744
+   },
+   "evidence": {
+    "fabricated_hash": {
+     "rate": 0.001365374112506827,
+     "k": 5,
+     "n": 3662
+    },
+    "invented_role": {
+     "rate": 0.0037837837837837837,
+     "k": 14,
+     "n": 3700
+    },
+    "wrong_story": {
+     "rate": 0.5620437956204379,
+     "k": 77,
+     "n": 137
+    },
+    "expl_quoted_hash_not_named": {
+     "rate": 0.10067114093959731,
+     "k": 15,
+     "n": 149
+    },
+    "role_naming": {
+     "attacker_tx": {
+      "n": 1785,
+      "strict": 0.5131652661064425,
+      "valid": 0.62296918767507
+     },
+     "victim_tx": {
+      "n": 1133,
+      "strict": 0.705207413945278,
+      "valid": 0.7590467784642542
+     },
+     "profit_tx": {
+      "n": 284,
+      "strict": 0.5528169014084507,
+      "valid": 0.5809859154929577
+     },
+     "oracle_tx": {
+      "n": 238,
+      "strict": 0.5630252100840336,
+      "valid": 0.5630252100840336
+     }
+    },
+    "role_naming_pooled": {
+     "n": 3440,
+     "strict": 0.583139534883721,
+     "valid": 0.6601744186046512
+    },
+    "model_text_contradiction (trust_metrics, model labels)": {
+     "rate": 0.12755651237890203,
+     "k": 237,
+     "n": 1858,
+     "lo": 0.11315230265458204,
+     "hi": 0.14349767229495175
+    },
+    "model_text_fabricated_hash (trust_metrics, model fields, model labels)": {
+     "rate": 0.001362026695723236,
+     "k": 5,
+     "n": 3671,
+     "lo": 0.0005819037397436225,
+     "hi": 0.0031846803764261733
+    },
+    "model_text_invented_role (trust_metrics)": {
+     "rate": 0.0030329289428076256,
+     "k": 14,
+     "n": 4616,
+     "lo": 0.0018075393358929963,
+     "hi": 0.005084818185628954
+    },
+    "model_text_wrong_story (trust_metrics, denominator = all wrong labels)": {
+     "rate": 0.44324324324324327,
+     "k": 82,
+     "n": 185,
+     "lo": 0.37353498051499207,
+     "hi": 0.5152607085704637
+    }
+   }
+  },
+  "full pipeline": {
+   "config": {
+    "src": "tier3_texts",
+    "logtool": true,
+    "rules": 21,
+    "roles_from": "resolver"
+   },
+   "correct": 2179,
+   "accuracy": 0.9557017543859649,
+   "macro_f1": 0.9594843822570174,
+   "precision": {
+    "0": 1.0,
+    "1": 0.9826,
+    "2": 0.9649,
+    "3": 0.9909,
+    "4": 0.9966,
+    "5": 1.0,
+    "6": 0.9855,
+    "7": 0.9159,
+    "benign": 0.8517
+   },
+   "recall": {
+    "0": 0.9392,
+    "1": 0.9561,
+    "2": 1.0,
+    "3": 0.9776,
+    "4": 0.9899,
+    "5": 0.9394,
+    "6": 0.9067,
+    "7": 0.9289,
+    "benign": 0.9596
+   },
+   "f1": {
+    "0": 0.9686,
+    "1": 0.9692,
+    "2": 0.9821,
+    "3": 0.9842,
+    "4": 0.9932,
+    "5": 0.9688,
+    "6": 0.9444,
+    "7": 0.9224,
+    "benign": 0.9024
+   },
+   "support": {
+    "0": 296,
+    "1": 296,
+    "2": 220,
+    "3": 223,
+    "4": 297,
+    "5": 66,
+    "6": 300,
+    "7": 211,
+    "benign": 371
+   },
+   "confusion_labels": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "benign",
+    "invalid"
+   ],
+   "confusion_gold_rows": [
+    [
+     278,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     17,
+     0
+    ],
+    [
+     0,
+     283,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     13,
+     0
+    ],
+    [
+     0,
+     0,
+     220,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     218,
+     0,
+     0,
+     0,
+     0,
+     5,
+     0
+    ],
+    [
+     0,
+     1,
+     0,
+     0,
+     294,
+     0,
+     0,
+     0,
+     2,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     0,
+     62,
+     0,
+     0,
+     4,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     272,
+     17,
+     11,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     196,
+     10,
+     0
+    ],
+    [
+     0,
+     3,
+     8,
+     2,
+     1,
+     0,
+     0,
+     1,
+     356,
+     0
+    ]
+   ],
+   "attack": {
+    "attack_precision": 0.9919398173025256,
+    "attack_recall": 0.9669984284965951,
+    "detection_F1": 0.9793103448275862,
+    "TP": 1846,
+    "FN": 63,
+    "FP": 15,
+    "TN": 356,
+    "false_alarm_rate": 0.04043126684636118
+   },
+   "evidence": {
+    "fabricated_hash": {
+     "rate": 0.0,
+     "k": 0,
+     "n": 3528
+    },
+    "invented_role": {
+     "rate": 0.0,
+     "k": 0,
+     "n": 3779
+    },
+    "wrong_story": {
+     "rate": 0.2894736842105263,
+     "k": 11,
+     "n": 38
+    },
+    "expl_quoted_hash_not_named": {
+     "rate": 0.5703703703703704,
+     "k": 77,
+     "n": 135
+    },
+    "role_naming": {
+     "attacker_tx": {
+      "n": 1823,
+      "strict": 0.8272078990674712,
+      "valid": 0.9539221064179924
+     },
+     "victim_tx": {
+      "n": 1135,
+      "strict": 0.8898678414096917,
+      "valid": 0.9506607929515418
+     },
+     "profit_tx": {
+      "n": 283,
+      "strict": 0.9222614840989399,
+      "valid": 0.9893992932862191
+     },
+     "oracle_tx": {
+      "n": 272,
+      "strict": 0.8823529411764706,
+      "valid": 0.8823529411764706
+     }
+    },
+    "role_naming_pooled": {
+     "n": 3513,
+     "strict": 0.8593794477654426,
+     "valid": 0.9501850270424139
+    },
+    "model_text_contradiction (trust_metrics, model labels)": {
+     "rate": 0.13602550478214664,
+     "k": 256,
+     "n": 1882,
+     "lo": 0.12127656475391826,
+     "hi": 0.15225733120001553
+    },
+    "model_text_fabricated_hash (trust_metrics, model fields, model labels)": {
+     "rate": 0.0008147745790331341,
+     "k": 3,
+     "n": 3682,
+     "lo": 0.0002771296904387144,
+     "hi": 0.0023929796273355493
+    },
+    "model_text_invented_role (trust_metrics)": {
+     "rate": 0.002790298347284825,
+     "k": 13,
+     "n": 4659,
+     "lo": 0.0016314195842235188,
+     "hi": 0.004768454689867197
+    },
+    "model_text_wrong_story (trust_metrics, denominator = all wrong labels)": {
+     "rate": 0.4378698224852071,
+     "k": 74,
+     "n": 169,
+     "lo": 0.36527342041880634,
+     "hi": 0.5132280514490772
+    }
+   }
+  }
+ }
+}

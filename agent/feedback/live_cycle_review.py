@@ -1,8 +1,8 @@
-"""Live feedback-loop cycle analysis (CPU), the live counterpart of loop_v3/post.py.
-usage: lv_post.py <cycle>      (reads live_ref/results/lv<cycle>*.jsonl and the run's recorded node data)
+"""Live feedback-loop cycle analysis (CPU), the live counterpart of replay_cycle_review.py.
+usage: python agent/feedback/live_cycle_review.py <cycle>      (reads work/realtime/lv<cycle>*.jsonl and the recorded node data)
  1. rebuild every window that reached the guard layer from the recorded node responses (same builder / settings)
- 2. every PUBLISHED alarm: frozen auditor (judge_v2) -> veto = confirmed mistake; otherwise the frozen review checklist
-    (review_standard.py, with the role resolver's named transactions and the recorded receipts) -> mistake / consistent / unclear
+ 2. every PUBLISHED alarm: frozen auditor (agent/auditor.py) -> veto = confirmed mistake; otherwise the frozen review checklist
+    (agent/review_checklist.py, with the role resolver's named transactions and the recorded receipts) -> mistake / consistent / unclear
  3. summary per 1,000 checked windows: raw alarms, published, confirmed mistakes (auditor + review), by label and by reason
 Writes lv<k>_review.jsonl, lv<k>_fbwindows.jsonl, lv<k>_summary.json; appends to lv_metrics.jsonl.
 
@@ -41,7 +41,7 @@ with gzip.open(RES / f"{tag}.rpc.jsonl.gz", "rt", encoding="utf-8") as f:
 # --- rebuild windows
 import ref_live as RL  # noqa: F401
 import chain_tool, continuous_ingest, event_anchored_window, rpc_sim
-meta = json.loads((_paths.RECORDINGS / "recent_a.meta.json").read_text())
+meta = json.loads((_paths.REPO / "agent" / "realtime_builder_settings.json").read_text())
 store = rpc_sim.load_store(RES / f"{tag}.rpc.jsonl.gz")
 event_anchored_window.ORACLE_SCAN_BACK = meta.get("oracle_scan_back", 5)
 tips = [json.loads(l)["tip"] for l in open(RES / f"{tag}_livelog.jsonl", encoding="utf-8") if '"tip"' in l and '"error"' not in l]

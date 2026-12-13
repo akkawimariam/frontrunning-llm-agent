@@ -1,18 +1,17 @@
 """Detection path of the agent (Section 4.4.1) for one window at a time.
 
-    window -> RAG (tier 2 + learned rule texts) -> fine-tuned model, greedy decoding
+    window -> RAG (tier 3 + the retained rule texts) -> fine-tuned model, greedy decoding
            -> benign: done | attack label: log tool (L6/L7) -> guard rules (first veto ends processing)
-           -> published alarm -> role resolver names the role transactions (report, outside the time-critical path)
+           -> published alarm with the role transactions named by the role resolver
 
-This is the reference (one window per call) form of the pipeline that the feedback-loop cycles ran
-(agent/feedback/replay_cycle_run.py + agent/feedback_layer.py). The real-time pipeline (agent/realtime.py) makes
-the same decisions per window with the speed-up measures of Section 4.4.3.
+This is the evaluation path of the paper, one window per call: the model writes its complete answer. The real-time pipeline
+(agent/realtime.py) is the deployed path, with the speed-up measures of Section 4.4.3; the two agree on 99.3 % of the test labels.
 
 Two configurations:
-  --agent live    22 guard rules (agent/rules/guard_rules.json) + rule texts of the live cycles   (deployed)
-  --agent replay   8 guard rules (agent/rules/guard_rules_replay.json) + rule texts of the replay cycles
+  --agent final   21 guard rules (agent/rules/guard_rules.json: 8 replay + 13 live) + 6 rule texts   (deployed)
+  --agent replay   8 guard rules (agent/rules/guard_rules_replay.json) + the same 6 rule texts
 
-usage: python agent/agent.py --windows my_windows.jsonl [--agent live] [--out work/results/agent_decisions.jsonl]
+usage: python agent/agent.py --windows my_windows.jsonl [--agent final] [--out work/results/agent_decisions.jsonl]
 A window is {"window_id": ..., "transactions": [ {hash, from, to, gasPrice, blockNumber, transactionIndex, value,
 status, gas, gasUsed, input, token_transfers, ...}, ... ]}; role fields, if present, are removed before use.
 L6/L7 alarms fetch receipts through ETH_RPC_URL (cached in work/receipts/receipts_cache.jsonl).
@@ -27,12 +26,12 @@ import os
 from pathlib import Path
 
 CONFIGS = {
-    "live": (_paths.GUARD_RULES_FINAL, _paths.RULE_TEXTS_FINAL),
-    "replay": (_paths.GUARD_RULES_REPLAY, _paths.RULE_TEXTS_REPLAY),
+    "final": (_paths.GUARD_RULES_FINAL, _paths.RULE_TEXTS_FINAL),
+    "replay": (_paths.GUARD_RULES_REPLAY, _paths.RULE_TEXTS_FINAL),
 }
 
 
-def configure(agent: str = "live") -> None:
+def configure(agent: str = "final") -> None:
     """Select the rule set and rule texts. Must run before the agent modules are imported."""
     rules, texts = CONFIGS[agent]
     os.environ["GUARD_RULES"] = str(rules)
@@ -47,8 +46,8 @@ class Agent:
         from model_verdict import real_verdict_fn
         from role_resolver import RoleResolver
         self._ls, self._fl = ls, feedback_layer
-        # same model load + LoRA merge + prompt settings as the feedback-loop runs and ref_live.REF_KW
-        self._fn = real_verdict_fn(str(adapter_dir or _paths.ADAPTER), 2, 512, lora_merge=True,
+        # tier 3: definitions, heuristics, tie-break rules, weights, relationships and worked examples from the training windows
+        self._fn = real_verdict_fn(str(adapter_dir or _paths.ADAPTER), 3, 512, lora_merge=True,
                                    lessons_placement="before_response", lessons_style="worked_example")
         self._rr = RoleResolver.load(_paths.ROLE_RESOLVER_PKL, _paths.ROLE_RESOLVER_PARAMS)
 
@@ -73,7 +72,7 @@ class Agent:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--windows", required=True, help=".json (list) or .jsonl file of windows")
-    ap.add_argument("--agent", choices=sorted(CONFIGS), default="live")
+    ap.add_argument("--agent", choices=sorted(CONFIGS), default="final")
     ap.add_argument("--adapter-dir", default=None)
     ap.add_argument("--out", default=str(_paths.RESULTS / "agent_decisions.jsonl"))
     a = ap.parse_args()

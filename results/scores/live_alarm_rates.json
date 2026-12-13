@@ -1,0 +1,366 @@
+{
+ "source": "results/model_outputs/live_cycles_deployed.jsonl",
+ "rule_set_file": "agent/rules/guard_rules.json",
+ "per_cycle": {
+  "1": {
+   "windows": 1015,
+   "windows_scored": 1015,
+   "raw_alarms": 192,
+   "log_tool": {
+    "no liquidation event": 92
+   },
+   "none": {
+    "published_per_1000": 189.2,
+    "mistakes_per_1000": 186.2,
+    "consistent_per_1000": 3.0,
+    "published": 192,
+    "mistake": 189,
+    "L7_published": 89,
+    "L5_published": 9,
+    "L2_published": 68,
+    "L1_published": 17,
+    "L4_published": 6,
+    "L6_published": 3,
+    "consistent": 3
+   },
+   "8 replay rules": {
+    "published_per_1000": 12.8,
+    "mistakes_per_1000": 9.9,
+    "consistent_per_1000": 3.0,
+    "published": 13,
+    "mistake": 10,
+    "L1_published": 8,
+    "L4_published": 5,
+    "consistent": 3
+   },
+   "21 rules (final)": {
+    "published_per_1000": 4.9,
+    "mistakes_per_1000": 2.0,
+    "consistent_per_1000": 3.0,
+    "published": 5,
+    "mistake": 2,
+    "L4_published": 3,
+    "consistent": 3,
+    "L1_published": 2
+   }
+  },
+  "2": {
+   "windows": 1013,
+   "windows_scored": 1013,
+   "raw_alarms": 148,
+   "log_tool": {
+    "no liquidation event": 66
+   },
+   "none": {
+    "published_per_1000": 146.1,
+    "mistakes_per_1000": 142.2,
+    "consistent_per_1000": 3.9,
+    "published": 148,
+    "mistake": 144,
+    "L7_published": 60,
+    "L4_published": 10,
+    "L2_published": 41,
+    "L6_published": 6,
+    "consistent": 4,
+    "L5_published": 9,
+    "L0_published": 2,
+    "L1_published": 20
+   },
+   "8 replay rules": {
+    "published_per_1000": 16.8,
+    "mistakes_per_1000": 12.8,
+    "consistent_per_1000": 3.9,
+    "published": 17,
+    "consistent": 4,
+    "L4_published": 7,
+    "mistake": 13,
+    "L0_published": 2,
+    "L1_published": 8
+   },
+   "21 rules (final)": {
+    "published_per_1000": 7.9,
+    "mistakes_per_1000": 3.9,
+    "consistent_per_1000": 3.9,
+    "published": 8,
+    "consistent": 4,
+    "L4_published": 3,
+    "mistake": 4,
+    "L0_published": 2,
+    "L1_published": 3
+   }
+  },
+  "3": {
+   "windows": 1002,
+   "windows_scored": 1002,
+   "raw_alarms": 172,
+   "log_tool": {
+    "no liquidation event": 54
+   },
+   "none": {
+    "published_per_1000": 171.7,
+    "mistakes_per_1000": 169.7,
+    "consistent_per_1000": 2.0,
+    "published": 172,
+    "mistake": 170,
+    "L5_published": 6,
+    "L7_published": 50,
+    "L1_published": 18,
+    "L2_published": 88,
+    "L3_published": 1,
+    "consistent": 2,
+    "L4_published": 5,
+    "L6_published": 4
+   },
+   "8 replay rules": {
+    "published_per_1000": 8.0,
+    "mistakes_per_1000": 6.0,
+    "consistent_per_1000": 2.0,
+    "published": 8,
+    "mistake": 6,
+    "L3_published": 1,
+    "consistent": 2,
+    "L1_published": 5,
+    "L4_published": 2
+   },
+   "21 rules (final)": {
+    "published_per_1000": 5.0,
+    "mistakes_per_1000": 3.0,
+    "consistent_per_1000": 2.0,
+    "published": 5,
+    "mistake": 3,
+    "L3_published": 1,
+    "consistent": 2,
+    "L1_published": 3,
+    "L4_published": 1
+   }
+  },
+  "4": {
+   "windows": 1041,
+   "windows_scored": 1041,
+   "raw_alarms": 230,
+   "log_tool": {
+    "no liquidation event": 55
+   },
+   "none": {
+    "published_per_1000": 220.9,
+    "mistakes_per_1000": 220.0,
+    "consistent_per_1000": 1.0,
+    "published": 230,
+    "mistake": 229,
+    "L5_published": 11,
+    "L1_published": 20,
+    "L2_published": 140,
+    "L0_published": 2,
+    "L7_published": 51,
+    "L4_published": 2,
+    "L6_published": 4,
+    "consistent": 1
+   },
+   "8 replay rules": {
+    "published_per_1000": 3.8,
+    "mistakes_per_1000": 2.9,
+    "consistent_per_1000": 1.0,
+    "published": 4,
+    "mistake": 3,
+    "L0_published": 2,
+    "consistent": 1,
+    "L1_published": 1,
+    "L4_published": 1
+   },
+   "21 rules (final)": {
+    "published_per_1000": 1.9,
+    "mistakes_per_1000": 1.0,
+    "consistent_per_1000": 1.0,
+    "published": 2,
+    "consistent": 1,
+    "L1_published": 1,
+    "mistake": 1,
+    "L0_published": 1
+   }
+  },
+  "5": {
+   "windows": 1028,
+   "windows_scored": 1028,
+   "raw_alarms": 190,
+   "log_tool": {
+    "no liquidation event": 111
+   },
+   "none": {
+    "published_per_1000": 184.8,
+    "mistakes_per_1000": 182.9,
+    "consistent_per_1000": 1.9,
+    "published": 190,
+    "mistake": 188,
+    "L7_published": 105,
+    "L6_published": 6,
+    "L2_published": 35,
+    "L1_published": 16,
+    "L3_published": 8,
+    "L5_published": 15,
+    "L4_published": 3,
+    "consistent": 2,
+    "L0_published": 2
+   },
+   "8 replay rules": {
+    "published_per_1000": 15.6,
+    "mistakes_per_1000": 13.6,
+    "consistent_per_1000": 1.9,
+    "published": 16,
+    "mistake": 14,
+    "L3_published": 8,
+    "L4_published": 2,
+    "L1_published": 4,
+    "consistent": 2,
+    "L0_published": 2
+   },
+   "21 rules (final)": {
+    "published_per_1000": 3.9,
+    "mistakes_per_1000": 1.9,
+    "consistent_per_1000": 1.9,
+    "published": 4,
+    "mistake": 2,
+    "L1_published": 2,
+    "consistent": 2,
+    "L0_published": 2
+   }
+  },
+  "6": {
+   "windows": 1000,
+   "windows_scored": 1000,
+   "raw_alarms": 194,
+   "log_tool": {
+    "no liquidation event": 92
+   },
+   "none": {
+    "published_per_1000": 194.0,
+    "mistakes_per_1000": 194.0,
+    "consistent_per_1000": 0.0,
+    "published": 194,
+    "mistake": 194,
+    "L1_published": 42,
+    "L7_published": 88,
+    "L2_published": 42,
+    "L5_published": 13,
+    "L6_published": 4,
+    "L4_published": 4,
+    "L0_published": 1
+   },
+   "8 replay rules": {
+    "published_per_1000": 9.0,
+    "mistakes_per_1000": 9.0,
+    "consistent_per_1000": 0.0,
+    "published": 9,
+    "mistake": 9,
+    "L1_published": 4,
+    "L4_published": 4,
+    "L0_published": 1
+   },
+   "21 rules (final)": {
+    "published_per_1000": 2.0,
+    "mistakes_per_1000": 2.0,
+    "consistent_per_1000": 0.0,
+    "published": 2,
+    "mistake": 2,
+    "L1_published": 1,
+    "L0_published": 1
+   }
+  }
+ },
+ "pooled": {
+  "none": {
+   "windows": 6099,
+   "published_per_1000": 184.6,
+   "mistakes_per_1000": 182.7,
+   "consistent_per_1000": 2.0,
+   "mistake_share_of_published": 0.989,
+   "published": 1126,
+   "mistake": 1114,
+   "L7_published": 443,
+   "L5_published": 63,
+   "L2_published": 414,
+   "L1_published": 133,
+   "L4_published": 30,
+   "L6_published": 27,
+   "consistent": 12,
+   "L0_published": 7,
+   "L3_published": 9
+  },
+  "8 replay rules": {
+   "windows": 6099,
+   "published_per_1000": 11.0,
+   "mistakes_per_1000": 9.0,
+   "consistent_per_1000": 2.0,
+   "mistake_share_of_published": 0.821,
+   "published": 67,
+   "mistake": 55,
+   "L1_published": 30,
+   "L4_published": 21,
+   "consistent": 12,
+   "L0_published": 7,
+   "L3_published": 9
+  },
+  "21 rules (final)": {
+   "windows": 6099,
+   "published_per_1000": 4.3,
+   "mistakes_per_1000": 2.3,
+   "consistent_per_1000": 2.0,
+   "mistake_share_of_published": 0.538,
+   "published": 26,
+   "mistake": 14,
+   "L4_published": 7,
+   "consistent": 12,
+   "L1_published": 12,
+   "L0_published": 6,
+   "L3_published": 1
+  }
+ },
+ "agreement_with_recorded_live_label": {
+  "same_label": 4296,
+  "n": 6099,
+  "transitions": {
+   "recorded benign -> now benign": 3608,
+   "recorded 7 -> now benign": 552,
+   "recorded 2 -> now 2": 371,
+   "recorded 1 -> now benign": 338,
+   "recorded 2 -> now benign": 307,
+   "recorded 1 -> now 7": 181,
+   "recorded 7 -> now 7": 180,
+   "recorded 0 -> now benign": 131,
+   "recorded 1 -> now 1": 130,
+   "recorded 2 -> now 7": 69,
+   "recorded 1 -> now 5": 62,
+   "recorded 1 -> now 2": 40,
+   "recorded 1 -> now 6": 26,
+   "recorded 4 -> now benign": 22,
+   "recorded 2 -> now 4": 14,
+   "recorded 1 -> now 4": 11,
+   "recorded 1 -> now <INVALID>": 6,
+   "recorded 6 -> now benign": 5,
+   "recorded 0 -> now 0": 5,
+   "recorded parse_fail -> now 7": 5,
+   "recorded 2 -> now 3": 5,
+   "recorded 0 -> now 7": 4,
+   "recorded 0 -> now 4": 4,
+   "recorded 1 -> now 0": 2,
+   "recorded 5 -> now benign": 2,
+   "recorded 2 -> now 1": 2,
+   "recorded 3 -> now 3": 2,
+   "recorded benign -> now 1": 1,
+   "recorded 3 -> now 7": 1,
+   "recorded 0 -> now 3": 1,
+   "recorded 7 -> now 4": 1,
+   "recorded 7 -> now 2": 1,
+   "recorded parse_fail -> now <INVALID>": 1,
+   "recorded 3 -> now 2": 1,
+   "recorded benign -> now 5": 1,
+   "recorded 1 -> now 3": 1,
+   "recorded None -> now 7": 1,
+   "recorded 2 -> now 6": 1,
+   "recorded benign -> now 7": 1,
+   "recorded 0 -> now 2": 1,
+   "recorded None -> now benign": 1,
+   "recorded 6 -> now 7": 1
+  }
+ },
+ "raw_alarms_total": 1126
+}

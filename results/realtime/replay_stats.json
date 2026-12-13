@@ -1,0 +1,126 @@
+{
+ "run": "replay1199_3a.jsonl",
+ "mode": "replay",
+ "blocks": 1199,
+ "first_block": 26612458,
+ "last_block": 26613656,
+ "build_errors": 0,
+ "gaps_in_sequence": 0,
+ "node_delay_s": null,
+ "start_wait_s": {
+  "blocks": 1199,
+  "mean": 0.0,
+  "median": 0.0,
+  "p90": 0.01,
+  "p95": 0.01,
+  "worst": 0.01,
+  "share_le_12s": 1.0
+ },
+ "fetch_build_s": {
+  "blocks": 1199,
+  "mean": 0.45,
+  "median": 0.42,
+  "p90": 0.61,
+  "p95": 0.71,
+  "worst": 1.31,
+  "share_le_12s": 1.0
+ },
+ "construction_s": {
+  "blocks": 1199,
+  "mean": 0.45,
+  "median": 0.42,
+  "p90": 0.61,
+  "p95": 0.71,
+  "worst": 1.31,
+  "share_le_12s": 1.0
+ },
+ "fetch_est_s": null,
+ "prompt_prep_s": {
+  "blocks": 1199,
+  "mean": 0.12,
+  "median": 0.12,
+  "p90": 0.15,
+  "p95": 0.17,
+  "worst": 0.26,
+  "share_le_12s": 1.0
+ },
+ "model_s": {
+  "blocks": 1199,
+  "mean": 5.34,
+  "median": 5.13,
+  "p90": 7.91,
+  "p95": 8.76,
+  "worst": 14.27,
+  "share_le_12s": 0.997
+ },
+ "gpu_busy_s": {
+  "blocks": 1199,
+  "mean": 5.47,
+  "median": 5.26,
+  "p90": 8.11,
+  "p95": 9.01,
+  "worst": 14.45,
+  "share_le_12s": 0.996
+ },
+ "verification_s": {
+  "blocks": 1199,
+  "mean": 0.03,
+  "median": 0.03,
+  "p90": 0.05,
+  "p95": 0.05,
+  "worst": 2.25,
+  "share_le_12s": 1.0
+ },
+ "detection_s": {
+  "blocks": 1199,
+  "mean": 5.47,
+  "median": 5.26,
+  "p90": 8.11,
+  "p95": 9.06,
+  "worst": 14.45,
+  "share_le_12s": 0.996,
+  "share_before_next_block": 0.996
+ },
+ "e2e_model_from_arrival": {
+  "blocks": 1199,
+  "mean": 5.93,
+  "median": 5.75,
+  "p90": 8.62,
+  "p95": 9.58,
+  "worst": 15.0,
+  "share_le_12s": 0.993,
+  "share_before_next_block": 0.993
+ },
+ "e2e_decided_from_arrival": {
+  "blocks": 1199,
+  "mean": 5.96,
+  "median": 5.78,
+  "p90": 8.66,
+  "p95": 9.62,
+  "worst": 15.04,
+  "share_le_12s": 0.993,
+  "share_before_next_block": 0.993
+ },
+ "e2e_model_from_chain_ts": null,
+ "e2e_decided_from_chain_ts": null,
+ "gpu_mem_mib": {
+  "first": 12935.0,
+  "peak": 17789.0,
+  "last": 17777.0,
+  "mean_first_tenth": 15031.6,
+  "mean_last_tenth": 17772.3
+ },
+ "totals": {
+  "windows_checked": 27968,
+  "fast": 27950,
+  "exact": 0,
+  "batched": 0,
+  "raw_alarms": 10853,
+  "published": 762
+ },
+ "e2e_decided_from_arrival_thirds_mean": [
+  5.59,
+  6.06,
+  6.22
+ ]
+}

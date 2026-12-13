@@ -1,4 +1,4 @@
-"""Fetch receipt logs (topics only, no data) for every tx in the test windows that v23 predicted as
+"""Fetch receipt logs (topics only, no data) for every tx in the test windows that the model predicted as
 L6/L7 or that are truly L6/L7. Resumable: results appended to results/test_l67_receipts.jsonl.
 Free-plan friendly: WORKERS parallel requests, global rate cap RPS, exponential backoff on 429/quota,
 stops cleanly after MAX_CONSEC_QUOTA consecutive quota errors (rerun later to resume)."""
@@ -18,7 +18,7 @@ WORKERS, RPS, MAX_TRIES, MAX_CONSEC_QUOTA = 10, 15, 6, 25
 OUT = _paths.TEST_RECEIPTS
 
 test = {w["window_id"]: w for w in json.load(open(_paths.TEST_FILE))}
-rows = [json.loads(l) for l in open(_paths.V23_TEST_TIER2)]
+rows = [json.loads(l) for l in open(_paths.STORED_OUTPUTS / "test_tier2.jsonl", encoding="utf-8")]
 wids = [r["window_id"] for r in rows if str(r["pred"]) in ("6", "7") or str(r["true"]) in ("6", "7")]
 todo = sorted({x["hash"].lower() for wid in wids for x in test[wid]["transactions"]})
 done = set()

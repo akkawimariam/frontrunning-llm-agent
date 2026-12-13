@@ -22,7 +22,7 @@ from role_resolver import RoleResolver, ROLES_BY_LABEL, _gold, _h, order
 ROLES = ["attacker_tx", "victim_tx", "profit_tx", "oracle_tx"]
 SPL = _paths.DATA
 LOOP = None   # receipts come from paths.TEST_RECEIPTS / VAL_RECEIPTS
-MINED = json.load(open(_paths.RESULTS / "mined_role_hashes.json"))
+MINED = json.load(open(_paths.score_file("mined_role_hashes.json")))   # shipped copy: the hashes that occur in val/test windows
 MINED = {lab: {k: set(v) for k, v in d.items()} for lab, d in MINED.items()}
 
 

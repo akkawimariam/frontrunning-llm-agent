@@ -1,6 +1,6 @@
-"""Unified dataset (Section 3.3): merge, de-duplicate, class assignment, final checks.
+"""Unified dataset (Section 3.5): merge, de-duplicate, class assignment, final checks.
 
-Inputs (written by the mining stage, Section 3.2, or placed by hand):
+Inputs (written by the mining stage, Sections 3.3 and 3.4, or placed by hand):
   work/dataset/final_labeled_enriched_dataset_4_label1_token_transfers.json   classic types L0-L2
       (Torres et al. dataset enriched as in our earlier work; dataset/enrich_classic_labels.py fills
        missing token transfers from receipts)

@@ -1,0 +1,98 @@
+{
+ "all test windows": {
+  "n": 2280,
+  "model alone": {
+   "accuracy": 0.9171052631578948,
+   "correct": 2091,
+   "macro_f1": 0.9139971487388707,
+   "attack_recall": 0.9732844421162913,
+   "false_alarms": 64
+  },
+  "final agent, evaluation path": {
+   "accuracy": 0.9557017543859649,
+   "correct": 2179,
+   "macro_f1": 0.9594843822570174,
+   "attack_recall": 0.9669984284965951,
+   "false_alarms": 15
+  },
+  "final agent, deployed path": {
+   "accuracy": 0.9530701754385965,
+   "correct": 2173,
+   "macro_f1": 0.9566017479446666,
+   "attack_recall": 0.964379256155055,
+   "false_alarms": 14
+  }
+ },
+ "without the 360 sharing a transaction with training": {
+  "n": 1920,
+  "model alone": {
+   "accuracy": 0.9104166666666667,
+   "correct": 1748,
+   "macro_f1": 0.909295965687013,
+   "attack_recall": 0.9701587301587301,
+   "false_alarms": 55
+  },
+  "final agent, evaluation path": {
+   "accuracy": 0.9536458333333333,
+   "correct": 1831,
+   "macro_f1": 0.961065268415155,
+   "attack_recall": 0.9612698412698413,
+   "false_alarms": 7
+  },
+  "final agent, deployed path": {
+   "accuracy": 0.9510416666666667,
+   "correct": 1826,
+   "macro_f1": 0.958432599428225,
+   "attack_recall": 0.9593650793650793,
+   "false_alarms": 7
+  }
+ },
+ "without the 74 equal-gas buy displacements": {
+  "n": 2206,
+  "model alone": {
+   "accuracy": 0.914324569356301,
+   "correct": 2017,
+   "macro_f1": 0.9132058158900437,
+   "attack_recall": 0.9722070844686649,
+   "false_alarms": 64
+  },
+  "final agent, evaluation path": {
+   "accuracy": 0.9542157751586582,
+   "correct": 2105,
+   "macro_f1": 0.959234132006767,
+   "attack_recall": 0.9656675749318802,
+   "false_alarms": 15
+  },
+  "final agent, deployed path": {
+   "accuracy": 0.9514959202175884,
+   "correct": 2099,
+   "macro_f1": 0.9563514976944162,
+   "attack_recall": 0.9629427792915531,
+   "false_alarms": 14
+  }
+ },
+ "without both": {
+  "n": 1869,
+  "model alone": {
+   "accuracy": 0.907972177635099,
+   "correct": 1697,
+   "macro_f1": 0.9076512650093436,
+   "attack_recall": 0.9691601049868767,
+   "false_alarms": 55
+  },
+  "final agent, evaluation path": {
+   "accuracy": 0.9523809523809523,
+   "correct": 1780,
+   "macro_f1": 0.9605889645332782,
+   "attack_recall": 0.9599737532808399,
+   "false_alarms": 7
+  },
+  "final agent, deployed path": {
+   "accuracy": 0.9497057249866239,
+   "correct": 1775,
+   "macro_f1": 0.9579562955463482,
+   "attack_recall": 0.958005249343832,
+   "false_alarms": 7
+  }
+ }
+}

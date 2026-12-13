@@ -1,0 +1,14 @@
+[
+ {"id": "C1-L1", "label": "1", "check": "l1_not_router", "added_after_cycle": 1,
+  "source_mistakes": "cycle 1: 10/10 L1 alarms were ordinary Uniswap-V2-router swaps by unrelated users (2 auditor-confirmed, 8 human-confirmed); auditor triple check is satisfied by any busy router window",
+  "why": "a real sandwich attacker uses its own bot contract, never a direct public-router call (real L1: 5/2000 via router)",
+  "rag_text": "Insertion (label 1): the attacker leg of a real sandwich is sent to the attacker's own bot contract. Ordinary users swapping through a public router (e.g. Uniswap V2 Router 0x7a250d...) are not sandwich attackers, even when several such swaps share a token in one block."},
+ {"id": "C1-L7", "label": "7", "check": "l7_non_weth", "added_after_cycle": 1,
+  "source_mistakes": "cycle 1: 3/3 L7 alarms were swaps through the MetaMask swap router (0x881d40..., 0x5f575529) or plain router swaps (1 auditor-confirmed, 2 human-confirmed); WETH wrap/unwrap looked like mint/burn",
+  "why": "WETH deposit/withdraw is not liquidation evidence (removing it loses 0 real L7)",
+  "rag_text": "Atomic sandwich liquidation (label 7): requires a liquidation inside the transaction (lending/aToken/cToken mint, burn or transfer). A swap that only wraps or unwraps WETH is not a liquidation."},
+ {"id": "C1-L5", "label": "5", "check": "judge_v2", "added_after_cycle": 1,
+  "source_mistakes": "cycle 1: 1/1 L5 alarm was MetaMask-router swaps with no createBid call (auditor-confirmed)",
+  "why": "auction overbid needs two createBid (0x659dd2b4) calls on the Nouns/Lil Nouns auction by different senders",
+  "rag_text": "Auction reactive overbid (label 5): requires two createBid calls (selector 0x659dd2b4) on the Nouns or Lil Nouns auction contract by different senders. Without them, the window is not label 5."}
+]

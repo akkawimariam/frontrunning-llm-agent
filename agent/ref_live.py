@@ -1,13 +1,13 @@
 """ref_live.py (2026-10-05) -- REFERENCE live runner = exactly the feedback-loop live path, per whole BLOCK (tip).
 
-Reference path (what loop_v3 cycles 1-5 ran; do not change it here):
+Reference path (one window per call, complete answer):
   windows : latency_sim/build_bench.py comms_free replay of a recording (event_anchored, 4-block span, max 15 tx,
             ext_back 3, oracle scan 0) + cross-tip content-digest dedup  -> the NEW windows of each tip
-  verdict : loop_v3/live_run.py -> online_ab_replay.real_verdict_fn(adapter, tier 2, max_new_tokens 512,
+  verdict : model_verdict.real_verdict_fn(adapter, tier 3, max_new_tokens 512,
             lora_merge=True, before_response / worked_example, apply_lessons=False), ONE window per call,
-            env CLEAN_LOOP_RULES/EXAMPLES = loop_v3 frozen learned RAG rules
+            env CLEAN_LOOP_RULES/EXAMPLES = the retained rule texts
   label   : lesson_store._normalize_label(parsed)  ('parse_fail' when nothing parsed)
-  publish : feedback_layer.apply_feedback_layer (L6/L7 log tool -> 8 frozen guard rules) == loop_v3/post.py logic
+  publish : feedback_layer.apply_feedback_layer (L6/L7 log tool -> guard rules)
 
 Speed variants are OPT-IN (--variant) and must reproduce the reference labels exactly (compare_runs.py).
 
@@ -25,11 +25,11 @@ import paths as _paths_cfg
 SIM = _paths_cfg.WORK          # recordings are read from SIM / "recordings" (= paths.RECORDINGS)
 ORIG_CWD = os.getcwd()
 os.chdir(_paths_cfg.WORK)                              # relative run files land in work/ (the loop ran from the agent folder)
-os.environ.setdefault("CLEAN_LOOP_RULES", str(_paths_cfg.RULE_TEXTS_REPLAY))   # live feedback-loop cycles may set their own file      # same strings as run_confirm.sh
+os.environ.setdefault("CLEAN_LOOP_RULES", str(_paths_cfg.RULE_TEXTS_FINAL))   # live feedback-loop cycles may set their own file      # same strings as run_confirm.sh
 os.environ["CLEAN_LOOP_EXAMPLES"] = str(_paths_cfg.RULE_EXAMPLES_EMPTY)
 
 ADAPTER = str(_paths_cfg.ADAPTER)
-REF_KW = dict(live_mode=True, max_new_tokens=512, routed_context_tier=2, apply_lessons=False,
+REF_KW = dict(live_mode=True, max_new_tokens=512, routed_context_tier=3, apply_lessons=False,
               lesson_store_obj={}, lessons_placement="before_response", lessons_style="worked_example")
 
 

@@ -52,23 +52,5 @@
    "7"
   ],
   "text": "RULE (Label 7): this rule only concerns label 7 and does not change how any other label is decided. Atomic sandwich liquidation (label 7): a lending-protocol liquidation must actually happen inside the window. Bot activity, swaps or oracle updates without any liquidation are not label 7."
- },
- {
-  "id": "LV1-L1",
-  "cycle": "live1",
-  "kind": "routed",
-  "labels": [
-   "1"
-  ],
-  "text": "RULE (Label 1): this rule only concerns label 1 and does not change how any other label is decided. Insertion (label 1) needs a front leg and a back leg in the SAME block that belong together (same sender, same bot contract, or trading the same token), with another sender's transaction in between. Several unrelated swaps on popular tokens in one block are not a sandwich."
- },
- {
-  "id": "LV1-L0",
-  "cycle": "live1",
-  "kind": "routed",
-  "labels": [
-   "0"
-  ],
-  "text": "RULE (Label 0): this rule only concerns label 0 and does not change how any other label is decided. Displacement (label 0) needs an attacker transaction that comes before a different sender's transaction and pays a strictly higher gas price than it. Transactions that pay the same or a lower gas price than the later one are not displacing it."
  }
 ]

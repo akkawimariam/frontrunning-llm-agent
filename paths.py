@@ -32,8 +32,9 @@ DATA = _env_path("FRL_DATA_DIR", REPO / "data" / "training_windows")
 TRAIN_FILE = DATA / "train_raft.json"
 VAL_FILE = DATA / "val_raft.json"
 TEST_FILE = DATA / "test_raft.json"
-# fixed stratified 225-window test subset used to gate learned rule texts (Section 4.4.2)
-TEST_SUBSET_225 = DATA / "test_raft_strat225_std.json"
+# fixed stratified 225-window VALIDATION subset (25 per class) that gates the learned rule texts (Section 4.4.2);
+# ids in windows/splits/val_subset_225_ids.txt, built by agent/feedback/gate_rule_texts.py
+VAL_SUBSET_225 = DATA / "val_raft_strat225_std.json"
 # tier-3 worked examples are drawn from the TRAIN split only
 EXAMPLE_STORE = TRAIN_FILE
 
@@ -46,13 +47,12 @@ BASE_MODEL_ID = os.environ.get("FRL_BASE_MODEL", "meta-llama/Llama-3.2-3B-Instru
 
 KNOWLEDGE_BASE = REPO / "rag" / "knowledge_base"
 # rule texts learned in the feedback loop (Section 4.4.2)
-RULE_TEXTS_REPLAY = KNOWLEDGE_BASE / "learned_rule_texts_replay.json"   # after the 5 replay cycles
-RULE_TEXTS_FINAL = KNOWLEDGE_BASE / "learned_rule_texts.json"           # after the 6 live cycles (deployed)
+RULE_TEXTS_FINAL = KNOWLEDGE_BASE / "learned_rule_texts.json"           # the 6 retained texts (cycles C1 and C2)
 RULE_EXAMPLES_EMPTY = KNOWLEDGE_BASE / "learned_rule_examples.json"      # empty list: no examples were learned
 
 RULES_DIR = REPO / "agent" / "rules"
 GUARD_RULES_REPLAY = RULES_DIR / "guard_rules_replay.json"   # 8 rules (replay agent)
-GUARD_RULES_FINAL = RULES_DIR / "guard_rules.json"           # 22 rules (live agent, Appendix B)
+GUARD_RULES_FINAL = RULES_DIR / "guard_rules.json"           # 21 rules (final agent: 8 replay + 13 live)
 L7_LENDING_ADDRS = RULES_DIR / "l7_lending_addrs.json"       # used by the auditor
 
 REFERENCE = REPO / "mining" / "reference"
@@ -83,11 +83,16 @@ LOGS = WORK / "logs"
 TEST_RECEIPTS = RECEIPTS / "test_l67_receipts.jsonl"
 VAL_RECEIPTS = RECEIPTS / "receipts_val_l67.jsonl"
 BENIGN_LIQ_RECEIPTS = RECEIPTS / "receipts_benign_liq.jsonl"
+# receipts of further val/test windows that the model answers with L6/L7 at tier 3; always read by the log tool
+LABELLED_EXTRA_RECEIPTS = RECEIPTS / "receipts_labelled_extra.jsonl"
 
-# saved generations of the deployed model used for CPU re-scoring (Section 5.3 onwards)
-V23_TEST_TIER2 = MODEL_OUTPUTS / "v23_tier2_tier2_raw.jsonl"     # basis A
-V23_VAL_TIER2 = MODEL_OUTPUTS / "v23_tier2_val_raw.jsonl"
-FINAL_REPLAY_TEST_TIER2 = MODEL_OUTPUTS / "final_fulltest_tier2_raw.jsonl"   # basis B
+# stored outputs of the reported runs (tracked in the repository): model generations, receipts of the liquidation
+# windows, feedback-loop records and the scored results. See results/README.md.
+STORED = REPO / "results"
+STORED_OUTPUTS = STORED / "model_outputs"
+STORED_SCORES = STORED / "scores"
+STORED_RECORDS = STORED / "feedback_records"
+STORED_REALTIME = STORED / "realtime"
 
 
 for _d in (RESULTS, MODEL_OUTPUTS, RECEIPTS, RECORDINGS, FEEDBACK_REPLAY, FEEDBACK_LIVE, REALTIME, LOGS):
@@ -125,6 +130,23 @@ def add_to_sys_path() -> None:
         s = str(p)
         if s not in sys.path:
             sys.path.insert(0, s)
+
+
+def unpack_receipts() -> None:
+    """Unpack the shipped receipt caches (results/receipts/*.jsonl.gz) into work/receipts if they are not there."""
+    import gzip
+    import shutil
+    for f in (TEST_RECEIPTS, VAL_RECEIPTS, BENIGN_LIQ_RECEIPTS, LABELLED_EXTRA_RECEIPTS):
+        src = STORED / "receipts" / (f.name + ".gz")
+        if not f.exists() and src.exists():
+            with gzip.open(src, "rb") as a, open(f, "wb") as b:
+                shutil.copyfileobj(a, b)
+
+
+def score_file(name: str) -> Path:
+    """work/results/<name> if it was recomputed, otherwise the shipped results/scores/<name>."""
+    p = RESULTS / name
+    return p if p.exists() else STORED_SCORES / name
 
 
 def ensure(*dirs: Path) -> None:

@@ -1,0 +1,80 @@
+{
+ "cycle": 4,
+ "time": "2026-10-04 23:27",
+ "windows": 1000,
+ "guard_rules_active": [
+  "C1-L1",
+  "C1-L7",
+  "C1-L5",
+  "C2-L2",
+  "C2-L4",
+  "C2-L7"
+ ],
+ "counts": {
+  "raw_alarms": 115,
+  "raw_confirmed_mistakes": 67,
+  "guard_blocked": 108,
+  "published_alarms": 7,
+  "parse_fail": 5,
+  "unrecognised_label": 1,
+  "confirmed_mistakes": 2
+ },
+ "per_100": {
+  "raw_alarms": 11.5,
+  "published_alarms": 0.7,
+  "confirmed_mistakes": 0.2,
+  "raw_confirmed_mistakes": 6.7
+ },
+ "published_by_label": {
+  "1": {
+   "guard_blocked": 27,
+   "abstain": 1
+  },
+  "2": {
+   "guard_blocked": 28
+  },
+  "3": {
+   "veto": 1
+  },
+  "4": {
+   "guard_blocked": 14,
+   "pass": 3
+  },
+  "5": {
+   "guard_blocked": 5
+  },
+  "6": {
+   "veto": 1
+  },
+  "7": {
+   "guard_blocked": 34,
+   "abstain": 1
+  }
+ },
+ "receipt_fetch_failed": 0,
+ "mistake_patterns": [
+  [
+   "L6|erc20_token|no oracle-update tx (0xc9807539/0x202ee0ed) followed by anot",
+   1
+  ],
+  [
+   "L3|erc20_token|no same-contract non-transfer pair with different senders an",
+   1
+  ]
+ ],
+ "fulltest_replay": {
+  "acc": 0.9443,
+  "macro_f1": 0.9444,
+  "recall": {
+   "0": 0.936,
+   "1": 0.963,
+   "2": 0.986,
+   "3": 0.969,
+   "4": 0.983,
+   "5": 0.818,
+   "6": 0.917,
+   "7": 0.915,
+   "benign": 0.927
+  }
+ }
+}

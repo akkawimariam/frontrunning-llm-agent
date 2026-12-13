@@ -1,0 +1,142 @@
+{
+ "run": "live_3a.jsonl",
+ "mode": "live",
+ "blocks": 1199,
+ "decision_s": {
+  "mean": 7.875,
+  "p50": 7.681,
+  "p95": 12.031,
+  "n": 1199
+ },
+ "components": {
+  "start_wait_s": {
+   "mean": 0.011,
+   "p50": 0.01,
+   "p95": 0.019,
+   "n": 1199
+  },
+  "node_fetch_s": {
+   "mean": 1.955,
+   "p50": 1.824,
+   "p95": 3.197,
+   "n": 1199
+  },
+  "construction_s": {
+   "mean": 0.367,
+   "p50": 0.341,
+   "p95": 0.597,
+   "n": 1199
+  },
+  "fetch_plus_construction_s": {
+   "mean": 2.322,
+   "p50": 2.189,
+   "p95": 3.613,
+   "n": 1199
+  },
+  "prompt_prep_s": {
+   "mean": 0.116,
+   "p50": 0.113,
+   "p95": 0.175,
+   "n": 1199
+  },
+  "queue_prev_blocks_s": {
+   "mean": 0.058,
+   "p50": 0.018,
+   "p95": 0.034,
+   "n": 1199
+  },
+  "queue_same_block_s": {
+   "mean": 4.81,
+   "p50": 4.62,
+   "p95": 8.095,
+   "n": 1199
+  },
+  "queue_interleaved_s": {
+   "mean": 0.011,
+   "p50": 0.01,
+   "p95": 0.017,
+   "n": 1199
+  },
+  "model_own_s": {
+   "mean": 0.516,
+   "p50": 0.378,
+   "p95": 1.569,
+   "n": 1199
+  },
+  "verification_s": {
+   "mean": 0.032,
+   "p50": 0.027,
+   "p95": 0.056,
+   "n": 1199
+  },
+  "other_s": {
+   "mean": 0.0,
+   "p50": 0.0,
+   "p95": 0.0,
+   "n": 1199
+  }
+ },
+ "share_of_mean_decision": {
+  "start_wait_s": 0.001,
+  "node_fetch_s": 0.248,
+  "construction_s": 0.047,
+  "prompt_prep_s": 0.015,
+  "queue_prev_blocks_s": 0.007,
+  "queue_same_block_s": 0.611,
+  "queue_interleaved_s": 0.001,
+  "model_own_s": 0.066,
+  "verification_s": 0.004,
+  "other_s": 0.0
+ },
+ "model_block_total_s": {
+  "mean": 5.327,
+  "p50": 5.119,
+  "p95": 8.945,
+  "n": 1199
+ },
+ "layer_s": {
+  "mean": 0.091,
+  "p50": 0.078,
+  "p95": 0.223,
+  "n": 1199
+ },
+ "receipts_fetch_s": {
+  "mean": 0.126,
+  "p50": 0.099,
+  "p95": 0.288,
+  "n": 1199
+ },
+ "throughput": {
+  "block_range": [
+   26612458,
+   26613656
+  ],
+  "blocks_in_range": 1199,
+  "blocks_with_checked_windows": 1199,
+  "blocks_produced_per_min_chain": 5.0,
+  "blocks_arrived_per_min": 4.996,
+  "blocks_finished_per_min": 4.998,
+  "drain_after_last_arrival_s": 6.0
+ },
+ "backlog": {
+  "third_1": {
+   "decision_mean_s": 7.47,
+   "queue_prev_mean_s": 0.05,
+   "backlog_blocks_mean": 0.08,
+   "backlog_blocks_max": 1
+  },
+  "third_2": {
+   "decision_mean_s": 8.01,
+   "queue_prev_mean_s": 0.07,
+   "backlog_blocks_mean": 0.14,
+   "backlog_blocks_max": 1
+  },
+  "third_3": {
+   "decision_mean_s": 8.15,
+   "queue_prev_mean_s": 0.05,
+   "backlog_blocks_mean": 0.11,
+   "backlog_blocks_max": 1
+  },
+  "queue_prev_slope_s_per_100_blocks": -0.0
+ }
+}

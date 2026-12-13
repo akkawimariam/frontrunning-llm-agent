@@ -1,24 +1,19 @@
-"""Detection performance of the model alone, the replay agent and the live agent (Section 6.5, Table 4).
+"""Evaluation of the model and the agent (Sections 6.4 to 6.6): one entry point for the scoring steps.
 
-All steps are CPU re-scoring of saved model generations (work/model_outputs) with the same log-tool and
-guard-rule code as the agent; unparseable answers count as wrong and as no alarm. The log tool reads receipt
-caches (work/receipts), built once with the fetch-* steps (ETH_RPC_URL).
+All scoring steps run on the CPU from the stored generations in results/model_outputs with the log-tool, guard-rule and role
+resolver code of the agent; unparseable answers count as wrong and as no alarm. Outputs go to work/results; the values of the
+reported run are in results/scores. Receipt caches are shipped in results/receipts (fetch-* rebuilds them, ETH_RPC_URL).
 
-  fetch-test-receipts   receipts of every transaction in the test windows predicted or labelled L6/L7
-  fetch-val-receipts    receipts of the validation L6/L7 windows (veto checks of the L6/L7 rules)
-  fetch-benign-liq      receipts of the benign liquidation-like windows (val + test)
-  test        model alone / + log tool / + 8 replay rules / + 22 rules, bases A and B, McNemar  (Table 4)
-              -> work/results/lv22_full_test_scores.json
-  val         the same systems on the 2,290 validation windows; false alarms on the 337 benign windows other
-              than the liquidation-like near-misses (validation windows decided no rule)  -> val_scores.json
-  replay-final  the replay agent's final GPU run (basis B) and its McNemar tests           -> final_results.json
-  live-rates  published alarms and confirmed mistakes per 1,000 live windows, no rules / 8 / 22 rules
-              (needs the six live cycles in work/feedback/live and work/realtime)          -> live_alarm_rates.json
-  checklist   share of real labelled attacks that the fixed live review checklist calls mistakes
-Basis A = the model's original tier-2 test generations (paths.V23_TEST_TIER2): Table 4 and the ablation.
-Basis B = the final replay run whose prompts contain the replay rule texts (paths.FINAL_REPLAY_TEST_TIER2).
+  scores      Table 5 (model alone, replay agent, final agent; validation and test), Table 8, Figs. 13, 14 and 16, McNemar tests
+  deployed    deployed path: Table 5 row, agreement and McNemar test against the evaluation path, role naming
+  evidence    Table 6 and the confusion matrix of Fig. 12
+  robustness  without the 360 test windows that share a transaction with a training window; equal-gas buy displacement
+  knowledge   Figs. 17 and 18, tier choice on validation, router coverage
+  checklist   share of labelled attacks that the fixed review checklist calls mistakes (argument val or test)
+  live-rates  published alarms and mistakes per 1,000 live windows, no rules / 8 / 21 rules (needs the rebuilt live windows)
+  fetch-test-receipts | fetch-val-receipts | fetch-benign-liq      receipts for the log tool (RPC)
 
-usage: python evaluation/evaluate_agent.py <step>
+usage: python evaluation/evaluate_agent.py all | <step> [args]     (all = scores, deployed, evidence, robustness, knowledge)
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -31,11 +26,13 @@ STEPS = {
     "fetch-test-receipts": (E + "receipts/fetch_test_receipts.py", [], False, "RPC"),
     "fetch-val-receipts": (E + "receipts/fetch_val_receipts.py", [], False, "RPC"),
     "fetch-benign-liq": (E + "receipts/fetch_benign_liq_receipts.py", [], False, "RPC"),
-    "test": (E + "agent_test_scores.py", [], True, "Table 4 (test)"),
-    "val": (E + "agent_val_scores.py", [], True, "Table 4 (validation false alarms)"),
-    "replay-final": (E + "agent_replay_final_scores.py", [], True, "replay agent, basis B"),
+    "scores": (E + "agent_scores.py", ["all"], True, "Tables 5 and 8, Figs. 13, 14, 16"),
+    "deployed": (E + "deployed_path_scores.py", [], True, "Table 5, deployed path"),
+    "evidence": (E + "evidence_metrics.py", [], True, "Table 6, Fig. 12"),
+    "robustness": (E + "robustness.py", [], True, "shared-transaction and equal-gas windows"),
+    "knowledge": (E + "ablation_knowledge.py", [], True, "Figs. 17 and 18"),
+    "checklist": (E + "validate_review_checklist.py", [], False, "review checklist on labelled windows"),
     "live-rates": (E + "live_alarm_rates.py", [], False, "live alarm rates per 1,000 windows"),
-    "checklist": (E + "validate_review_checklist.py", [], False, "review checklist on labelled test data"),
 }
 
 if __name__ == "__main__":

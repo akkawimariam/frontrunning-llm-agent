@@ -1,0 +1,14 @@
+[
+ {"id": "C2-L2", "label": "2", "check": "judge_v2", "added_after_cycle": 2,
+  "source_mistakes": "cycle 2: 31 L2 alarms auditor-confirmed (families ea_gasclone 13, ea_to_sel 9, to_addr 3, ...): fewer than 2 txs burning >=90k gas at >99% of their limit",
+  "why": "suppression = block-space stuffing: >=2 attacker txs each burning heavy gas (real L2 attacker gasUsed 1st pct 125k, >99.9% of limit)",
+  "rag_text": "Suppression (label 2): requires at least two transactions that each burn a large amount of gas (around 100,000 or more) using more than 99% of their gas limit. Windows of ordinary transfers, swaps or approvals are not suppression, even when several come from bots."},
+ {"id": "C2-L4", "label": "4", "check": "l4_not_aggregator", "added_after_cycle": 2,
+  "source_mistakes": "cycle 2: 16 L4 alarms; 4 auditor-confirmed + 12 human-confirmed: pairs of ordinary users calling public swap routers/aggregators (Uniswap V2 router, 1inch, LI.FI, MetaMask)",
+  "why": "NFT buy front-running targets an NFT marketplace (real L4: 2810/2810 target the OpenSea exchange), never a token-swap aggregator",
+  "rag_text": "NFT buy displacement (label 4): the attacker and victim both call an NFT marketplace exchange. Two users calling the same token-swap router or aggregator (Uniswap router, 1inch, LI.FI, MetaMask swap) is ordinary trading, not label 4."},
+ {"id": "C2-L7", "label": "7", "check": "l67_liq_event", "added_after_cycle": 2,
+  "source_mistakes": "cycle 2: 43 L7 alarms passed the cycle-1 L7 rule (41 had no token-transfer data, auditor could not judge); receipts fetched by the log tool show whether a liquidation happened",
+  "why": "an atomic sandwich liquidation contains a liquidation by definition: no Aave/Compound liquidation event log in any tx -> not label 7 (real L6/L7 val+test: 0/1025 lack it)",
+  "rag_text": "Atomic sandwich liquidation (label 7): a lending-protocol liquidation must actually happen inside the window. Bot activity, swaps or oracle updates without any liquidation are not label 7."}
+]

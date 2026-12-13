@@ -1,0 +1,72 @@
+{
+ "cycle": 2,
+ "blocks": 31,
+ "windows_checked": 1013,
+ "raw_alarms": 373,
+ "published": 64,
+ "confirmed_mistakes": 46,
+ "consistent": 16,
+ "unclear": 2,
+ "per_1000_windows": {
+  "raw": 368.2,
+  "published": 63.2,
+  "mistakes": 45.4,
+  "consistent": 15.8
+ },
+ "mistake_share_of_published": 0.719,
+ "by_label": {
+  "0": {
+   "published": 33,
+   "mistake": 20,
+   "consistent": 13
+  },
+  "1": {
+   "published": 26,
+   "unclear": 2,
+   "mistake": 22,
+   "consistent": 2
+  },
+  "3": {
+   "published": 1,
+   "mistake": 1
+  },
+  "4": {
+   "published": 4,
+   "mistake": 3,
+   "consistent": 1
+  }
+ },
+ "mistake_patterns": [
+  {
+   "label": "1",
+   "reason": "no complete front / victim / back triple could be named",
+   "n": 22
+  },
+  {
+   "label": "0",
+   "reason": "no victim transaction could be named",
+   "n": 13
+  },
+  {
+   "label": "0",
+   "reason": "attacker does not outbid the victim's gas price",
+   "n": 6
+  },
+  {
+   "label": "4",
+   "reason": "no victim transaction could be named",
+   "n": 3
+  },
+  {
+   "label": "0",
+   "reason": "victim succeeded and shares no calldata argument or token with the attacker",
+   "n": 1
+  },
+  {
+   "label": "3",
+   "reason": "no victim transaction could be named",
+   "n": 1
+  }
+ ],
+ "windows_not_rebuilt": 0
+}

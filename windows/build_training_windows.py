@@ -31,7 +31,7 @@ window-building steps need an archive node (ETH_RPC_URL); the rest are CPU-only 
   split_ids      write the split assignment (IDs only) to windows/splits/
 
 The screened benign pool (902 windows sampled across the labelled period, rejected if they contain a labelled
-attack transaction or are scored as an attack by the heuristic weights of Section 3.4) was sourced once
+attack transaction or are scored as an attack by the heuristic weights of Section 3.6) was sourced once
 before these steps and is part of the shipped data; its sourcing script is not included (see NOTES).
 
 usage: python windows/build_training_windows.py <step> [args]     (see each step script for its arguments)
@@ -83,9 +83,7 @@ def write_split_ids():
             for row in json.load(open(p, encoding="utf-8")):
                 w.writerow([row["window_id"], split, row["label"], row.get("raft_tier", "")])
                 n += 1
-    ids225 = [r["window_id"] for r in json.load(open(_paths.TEST_SUBSET_225, encoding="utf-8"))]
-    (_paths.SPLITS_DIR / "test_subset_225_ids.txt").write_text("\n".join(ids225) + "\n", encoding="utf-8")
-    print(f"wrote {n} rows -> {out}; {len(ids225)} ids -> test_subset_225_ids.txt")
+    print(f"wrote {n} rows -> {out}")
 
 
 if __name__ == "__main__":

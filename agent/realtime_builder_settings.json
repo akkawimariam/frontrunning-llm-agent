@@ -1,0 +1,7 @@
+{
+ "lookback": 4,
+ "builder": "event_anchored",
+ "max_window_tx": 15,
+ "ext_back_blocks": 3,
+ "oracle_scan_back": 0
+}

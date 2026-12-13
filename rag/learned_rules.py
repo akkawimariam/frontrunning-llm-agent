@@ -81,7 +81,7 @@ def learned_sections(candidates, window=None):
     if routed:
         out.append("Learned disambiguation rules (added from verified live mistakes; apply BEFORE deciding the label):")
         out.extend(f"- {t}" for t in routed)
-    # 2026-10-05 (loop_v3 evidence test): optional receipt-log evidence line for this window, precomputed by the agent's
+    # optional receipt-log evidence line for this window, precomputed by the agent's
     # log tool. env CLEAN_LOOP_EVIDENCE = json {window_digest: text}; unset -> nothing changes.
     ev = _load(os.environ.get("CLEAN_LOOP_EVIDENCE")) or {}
     if ev and window is not None:

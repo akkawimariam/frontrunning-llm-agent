@@ -1,0 +1,10 @@
+[
+ {"id": "C3-L1", "label": "1", "check": "l1_claimed", "added_after_cycle": 3,
+  "source_mistakes": "cycle 3: 3/3 published L1 alarms (human-confirmed): claimed attacker/victim/profit txs in different blocks or out of order",
+  "why": "real sandwiches (2000/2000 with true roles): all three legs in one block, ordered attacker<victim<profit, attacker pays more gas than the victim, different senders",
+  "rag_text": "Insertion (label 1): the attacker, victim and profit transactions you name must all be in the same block, in the order attacker, then victim, then profit, with the attacker paying a higher gas price than the victim and coming from a different sender."},
+ {"id": "C3-L0", "label": "0", "check": "l0_claimed", "added_after_cycle": 3,
+  "source_mistakes": "cycle 3: 1/1 published L0 alarm (human-confirmed): claimed attacker and victim sent by the same address with the same gas price",
+  "why": "real displacement (2000/2000 with true roles): different senders, attacker before victim, attacker gasPrice strictly higher",
+  "rag_text": "Displacement (label 0): the attacker and victim transactions you name must come from different senders, the attacker must come first, and the attacker must pay a strictly higher gas price than the victim."}
+]

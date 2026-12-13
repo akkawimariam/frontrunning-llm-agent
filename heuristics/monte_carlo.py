@@ -1,4 +1,4 @@
-"""Monte Carlo perturbation audit of the final heuristic weights (Section 3.4.2, stage 6).
+"""Monte Carlo perturbation audit of the final heuristic weights (Section 3.6.2, stage 6).
 
 Every weight is multiplied by an independent random factor within +/- delta and re-normalised; a trial is
 stable when test macro-F1 changes by at most 0.01. 1,000 trials at each delta in {1, 2, 5, 10, 20} %,

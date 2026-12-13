@@ -1,0 +1,66 @@
+{
+ "cycle": 1,
+ "time": "2026-10-04 19:18",
+ "windows": 1000,
+ "guard_rules_active": [],
+ "counts": {
+  "raw_alarms": 14,
+  "raw_confirmed_mistakes": 4,
+  "published_alarms": 14,
+  "confirmed_mistakes": 4,
+  "unrecognised_label": 1
+ },
+ "per_100": {
+  "raw_alarms": 1.4,
+  "published_alarms": 1.4,
+  "confirmed_mistakes": 0.4,
+  "raw_confirmed_mistakes": 0.4
+ },
+ "published_by_label": {
+  "1": {
+   "pass": 8,
+   "veto": 2
+  },
+  "5": {
+   "veto": 1
+  },
+  "7": {
+   "veto": 1,
+   "pass": 2
+  }
+ },
+ "receipt_fetch_failed": 0,
+ "mistake_patterns": [
+  [
+   "L1|erc20_token|no same-block A<V<P with higher attacker gasPrice and shared",
+   1
+  ],
+  [
+   "L7|to_addr|no mint/burn or lending-token transfer in window",
+   1
+  ],
+  [
+   "L1|calldata_sel|no same-block A<V<P with higher attacker gasPrice and shared",
+   1
+  ],
+  [
+   "L5|erc20_token|no pair of createBid calls on a Nouns/Lil Nouns auction by d",
+   1
+  ]
+ ],
+ "fulltest_replay": {
+  "acc": 0.9333,
+  "macro_f1": 0.9222,
+  "recall": {
+   "0": 0.936,
+   "1": 0.963,
+   "2": 0.986,
+   "3": 0.969,
+   "4": 0.983,
+   "5": 0.818,
+   "6": 0.917,
+   "7": 0.919,
+   "benign": 0.857
+  }
+ }
+}

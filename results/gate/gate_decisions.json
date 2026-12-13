@@ -1,0 +1,68 @@
+{
+ "rule": "keep a batch only if accuracy >= highest accuracy reached so far (start: model alone)",
+ "tier": "tier3",
+ "subset": "val_raft_strat225_std.json",
+ "steps": [
+  {
+   "step": "baseline",
+   "texts": [],
+   "accuracy": 0.9466666666666667,
+   "correct": 213,
+   "best_before": null,
+   "decision": "start"
+  },
+  {
+   "step": "C1",
+   "texts": [
+    "C1-L1",
+    "C1-L7",
+    "C1-L5"
+   ],
+   "accuracy": 0.9466666666666667,
+   "correct": 213,
+   "best_before": 0.9466666666666667,
+   "decision": "keep"
+  },
+  {
+   "step": "C2",
+   "texts": [
+    "C1-L1",
+    "C1-L7",
+    "C1-L5",
+    "C2-L2",
+    "C2-L4",
+    "C2-L7"
+   ],
+   "accuracy": 0.9466666666666667,
+   "correct": 213,
+   "best_before": 0.9466666666666667,
+   "decision": "keep"
+  },
+  {
+   "step": "LV1",
+   "texts": [
+    "C1-L1",
+    "C1-L7",
+    "C1-L5",
+    "C2-L2",
+    "C2-L4",
+    "C2-L7",
+    "LV1-L1",
+    "LV1-L0"
+   ],
+   "accuracy": 0.9422222222222222,
+   "correct": 212,
+   "best_before": 0.9466666666666667,
+   "decision": "reject"
+  }
+ ],
+ "final_texts": [
+  "C1-L1",
+  "C1-L7",
+  "C1-L5",
+  "C2-L2",
+  "C2-L4",
+  "C2-L7"
+ ],
+ "final_accuracy": 0.9466666666666667
+}

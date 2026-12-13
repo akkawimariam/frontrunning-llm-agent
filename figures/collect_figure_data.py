@@ -1,7 +1,7 @@
-"""Collect the aggregated values plotted in the paper's result figures (Figs. 6-22) into figures/data/.
+"""Collect the aggregated values plotted in the paper's result figures (Figs. 6-19) into figures/data/.
 
 Each figure is drawn by make_figures.py from one small JSON file in figures/data. This script rebuilds those files
-from the outputs of the pipeline (work/...) and the shipped heuristic results (heuristics/results). Inputs that
+from the outputs of the pipeline (work/..., otherwise the stored results in results/) and heuristics/results. Inputs that
 are missing are skipped and the existing file in figures/data is kept. figures/data/window_discovery.json is not
 rebuilt here (it needs the build trace of every training window; see its "source" field).
 
@@ -58,7 +58,7 @@ def fig6():
           "mining/*_align.py outputs; L6 after the L6/L7 de-duplication of dataset/build_unified_dataset.py")
 
 
-def fig8():
+def fig7():
     l3 = _load(_paths.VALIDATION / "l3_control_group.json")
     g = _load(_paths.VALIDATION / "gas_evidence.json")
     l5 = _load(_paths.VALIDATION / "l5_control_group.json")
@@ -76,7 +76,7 @@ def fig8():
     _save("ordinary_activity.json", out, "validation/ordinary/l3_control_group.py, gas_evidence.py, l5_control_group.py")
 
 
-def fig9():
+def fig8():
     w0 = _load(HR / "heuristic_weights_all_labels.json")
     rep = _load(HR / "phase2_full_report.json")
     if w0 is None or rep is None:
@@ -86,7 +86,7 @@ def fig9():
           "heuristics/results/heuristic_weights_all_labels.json and phase2_full_report.json")
 
 
-def fig10():
+def fig9():
     mi = _load(HR / "phase3_mi_report_unified_8label.json")
     if mi is None:
         return
@@ -100,76 +100,67 @@ def fig10():
           "heuristics/results/phase3_mi_report_unified_8label.json (L6 successful-liquidation heuristic excluded)")
 
 
-def fig12():
+def fig11():
     d = _load(_paths.TRAINING / "output" / "v23_loss_components.json")
     if d is not None:
         _save("training_loss.json", d, "training/extract_loss_components.py")
 
 
-def _raw(p):
-    return {r["window_id"]: (str(r["true"]), str(r["pred"])) for r in map(json.loads, open(p, encoding="utf-8"))} if Path(p).exists() else None
+def _scores(name):
+    return _load(_paths.score_file(name))
 
 
-def fig13():
-    raw = _raw(_paths.V23_TEST_TIER2)
-    if raw is None:
-        return
+def fig12():
     m = {t: {p: 0 for p in LABELS + ["unparseable"]} for t in LABELS}
-    for t, p in raw.values():
-        m[t][p if p in LABELS else "unparseable"] += 1
-    _save("confusion_matrix.json", {"rows_true_cols_pred": m}, "work/model_outputs/v23_tier2_tier2_raw.jsonl (tier 2, test)")
+    for r in map(json.loads, open(_paths.STORED_OUTPUTS / "test_tier3.jsonl", encoding="utf-8")):
+        m[str(r["true"])][str(r["pred"]) if str(r["pred"]) in LABELS else "unparseable"] += 1
+    _save("confusion_matrix.json", {"rows_true_cols_pred": m}, "results/model_outputs/test_tier3.jsonl (model alone, tier 3, test)")
 
 
-def _f1(prec, rec):
-    return {k: (2 * prec[k] * rec[k] / (prec[k] + rec[k]) if prec[k] + rec[k] else 0.0) for k in rec}
-
-
-def fig14_21():
-    s = _load(_paths.RESULTS / "lv22_full_test_scores.json")
+def fig13_19():
+    s = _scores("agent_scores_test.json")
     if s is None:
         return
-    model = _f1(s["v23 alone"]["scores"]["precision"], s["v23 alone"]["scores"]["recall"])
-    live = _f1(s["A | 22 rules"]["scores"]["precision"], s["A | 22 rules"]["scores"]["recall"])
-    _save("per_class_f1.json", {"model_alone": model, "live_agent": live}, "evaluation/agent_test_scores.py (basis A)")
-    fr = _load(_paths.RESULTS / "frace_results.json")
+    model, final = s["rows"]["A2 + RAG (model alone)"]["f1"], s["rows"]["A5 + feedback loop (full system)"]["f1"]
+    _save("per_class_f1.json", {"model_alone": model, "final_agent": final}, "evaluation/agent_scores.py (evaluation path, test)")
+    fr = _scores("frace_results.json")
     if fr is not None:
-        pl = fr["variants"]["v1"]["test"]["per_label"]
-        _save("frace_per_class_f1.json", {"frace_mean": {k: v["f1"]["mean"] for k, v in pl.items()},
-                                          "frace_std": {k: v["f1"]["std"] for k, v in pl.items()}, "live_agent": live},
-              "evaluation/baselines/make_frace_results.py (v1, five seeds) and evaluation/agent_test_scores.py")
+        f1 = fr["v1"]["frace"]["f1"]
+        _save("frace_per_class_f1.json", {"frace_mean": {k: v["mean"] for k, v in f1.items()}, "frace_std": {k: v["std"] for k, v in f1.items()},
+                                          "final_agent": final}, "evaluation/baselines/make_frace_results.py (five seeds) and evaluation/agent_scores.py")
+
+
+def fig14():
+    t, v = _scores("agent_scores_test.json"), _scores("agent_scores_val.json")
+    if t is None or v is None:
+        return
+    keep = lambda rows: [{k: r[k] for k in ("after_cycle", "n_rules", "accuracy", "false_alarm_rate", "false_alarms")} for r in rows]
+    _save("feedback_cycles.json", {"test": keep(t["per_cycle"]), "validation": keep(v["per_cycle"])},
+          "evaluation/agent_scores.py: accepted rules of each cycle added in turn, final rule texts in every cycle")
 
 
 def fig15():
-    d = _load(_paths.RESULTS / "feedback_cycle_scores.json")
-    if d is not None:
-        _save("feedback_cycles.json", d, "evaluation/feedback_cycle_scores.py")
+    rows = list(csv.DictReader(open(_paths.STORED_REALTIME / "live_per_block.csv", encoding="utf-8")))
+    _save("live_decision_time.json", {"block": [int(r["block"]) for r in rows],
+                                      "decision_s": [float(r["e2e_decided_from_arrival_s"]) for r in rows]},
+          "results/realtime/live_per_block.csv (evaluation/realtime_stage_metrics.py)")
 
 
-def fig18():
-    p = _paths.REALTIME / "live_final_per_block.csv"
-    if not p.exists():
+def fig16():
+    s = _scores("agent_scores_test.json")
+    if s is None:
         return
-    rows = list(csv.DictReader(open(p, encoding="utf-8")))
-    _save("live_detection_time.json", {"block": [int(r["block"]) for r in rows],
-                                       "detection_s": [float(r["detection_excl_build_s"]) for r in rows]},
-          "evaluation/realtime_live_metrics.py (work/realtime/live_final_per_block.csv)")
+    keep = {k: {m: v[m] for m in ("accuracy", "macro_f1", "false_alarm_rate", "attacker_named_strict")} for k, v in s["rows"].items() if k.startswith("A")}
+    _save("ablation_components.json", {"rows": keep}, "evaluation/agent_scores.py (additive rows A0-A5, test)")
 
 
-def fig19():
-    d = _load(_paths.RESULTS / "ablation_results_with_base.json")
-    if d is None:
-        return
-    keep = {k: {m: v[m] for m in ("accuracy", "macro_f1", "false_alarm_rate")} for k, v in d["rows"].items()}
-    _save("ablation_components.json", {"rows": keep}, "evaluation/ablation_components.py --base-raw <base model outputs>")
-
-
-def fig20_22():
-    d = _load(_paths.RESULTS / "ablation_knowledge.json")
+def fig17_18():
+    d = _scores("ablation_knowledge.json")
     if d is not None:
-        _save("ablation_knowledge.json", d, "evaluation/ablation_knowledge.py")
+        _save("ablation_knowledge.json", {"conditions": d["test"]["conditions"]}, "evaluation/ablation_knowledge.py (test)")
 
 
 if __name__ == "__main__":
     DATA.mkdir(exist_ok=True)
-    for f in (fig6, fig8, fig9, fig10, fig12, fig13, fig14_21, fig15, fig18, fig19, fig20_22):
+    for f in (fig6, fig7, fig8, fig9, fig11, fig12, fig13_19, fig14, fig15, fig16, fig17_18):
         f()

@@ -1,10 +1,10 @@
-# Heuristic weight optimisation and Monte Carlo validation (Section 3.4.2). Reference values: the scripts in
+# Heuristic weight optimisation and Monte Carlo validation (Section 3.6.2). Reference values: the scripts in
 # heuristics/ hold the same constants (optimize_weights.py, weights_validation.py, hill_climbing.py).
 
 heuristics: 50                         # L0 7, L1 9, L2 6, L3/L4/L5/L6/L7 per the detector conditions
 split:
   fractions: {train: 0.70, val: 0.15, test: 0.15}
-  method: stratified per label, shuffled with seed 42   # see NOTES: the paper says "chronologically"
+  method: stratified per label, shuffled with seed 42
 objective:
   metric: macro_f1
   confusion_penalty_weight: {within_displacement_family: 1.0, elsewhere: 0.2}   # family = {L0, L3, L4}

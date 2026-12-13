@@ -1,10 +1,10 @@
-"""Draw the result figures of the paper (Figs. 6, 8-15, 18-22) from the aggregated values in figures/data/.
+"""Draw the result figures of the paper (Figs. 6-19) from the aggregated values in figures/data/.
 
 figures/data/*.json is written by figures/collect_figure_data.py from the pipeline outputs; the shipped files hold
-the values of the reported run. Figures 1-5 are diagrams and Figs. 7, 16 and 17 are not part of the paper.
-Colours and legends of the published figures were refined afterwards; the plotted values are these.
+the values of the reported run. Figures 1-5 are diagrams. Colours and legends of the published figures were refined
+afterwards; the plotted values are these.
 
-usage: python figures/make_figures.py [--out work/figures] [--only 6,9,13]
+usage: python figures/make_figures.py [--out work/figures] [--only 6,8,12]
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -50,13 +50,11 @@ def fig6(out):
     for yi, r in zip(y, rows):
         ax.text(r[2] * 1.05, yi, f"{r[2]:,}", va="center", fontsize=8)
     ax.set_yticks(y); ax.set_yticklabels([r[1] for r in rows]); ax.set_xscale("log"); ax.set_xlabel("Mined attack cases (log scale)")
-    for c, col in colors.items():
-        ax.barh([], [], color=col, label=c)
-    ax.legend(frameon=False, fontsize=8, loc="lower right")
+    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=col, label=c) for c, col in colors.items()], frameon=False, fontsize=8, loc="lower right")
     save(fig, out, 6)
 
 
-def fig8(out):
+def fig7(out):
     d = J("ordinary_activity.json")["share_gas_ratio_above_1_5_pct"]
     k = list(d); x = np.arange(len(k)); w = 0.38
     fig, ax = plt.subplots(figsize=(8.5, 4.2))
@@ -67,10 +65,10 @@ def fig8(out):
         ax.text(xi + w / 2, d[i]["ordinary"] + 0.8, f"{d[i]['ordinary']:.1f}", ha="center", fontsize=8)
     ax.set_xticks(x); ax.set_xticklabels([i.replace(", ", ",\n") for i in k], fontsize=8.5)
     ax.set_ylabel("% with gas price > 1.5 x block median"); ax.legend(frameon=False)
-    save(fig, out, 8)
+    save(fig, out, 7)
 
 
-def fig9(out):
+def fig8(out):
     d = J("weights_before_after.json")
     fig, axes = plt.subplots(2, 4, figsize=(14, 7))
     for ax, lab in zip(axes.flat, [str(i) for i in range(8)]):
@@ -85,10 +83,10 @@ def fig9(out):
         ax.tick_params(axis="x", labelsize=7)
     axes.flat[0].legend(frameon=False, fontsize=7)
     fig.tight_layout()
-    save(fig, out, 9)
+    save(fig, out, 8)
 
 
-def fig10(out):
+def fig9(out):
     d = J("class_separation.json")["share_never_cooccur_pct"]
     m = np.full((8, 8), np.nan)
     for k, v in d.items():
@@ -103,10 +101,10 @@ def fig10(out):
     ax.set_xticks(range(8)); ax.set_xticklabels([NAMES[str(i)] for i in range(8)], rotation=40, ha="right", fontsize=8)
     ax.set_yticks(range(8)); ax.set_yticklabels([NAMES[str(i)] for i in range(8)], fontsize=8)
     fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label("% of cross-class heuristic pairs never firing together")
-    save(fig, out, 10)
+    save(fig, out, 9)
 
 
-def fig11(out):
+def fig10(out):
     d = J("window_discovery.json")["per_class"]
     k = [str(i) for i in range(8)]; v = [100 * d[i]["discovered"] / d[i]["windows"] for i in k]
     fig, ax = plt.subplots(figsize=(7.5, 4))
@@ -115,10 +113,10 @@ def fig11(out):
         ax.text(i, x + 1, f"{x:.1f}", ha="center", fontsize=8)
     ax.set_xticks(range(8)); ax.set_xticklabels([NAMES[i] for i in k], rotation=30, ha="right", fontsize=8)
     ax.set_ylabel("% of attack windows built by live discovery"); ax.set_ylim(0, 108)
-    save(fig, out, 11)
+    save(fig, out, 10)
 
 
-def fig12(out):
+def fig11(out):
     d = J("training_loss.json"); r = d["eval_rows"]
     s = [x["step"] for x in r]
     fig, ax = plt.subplots(figsize=(7.5, 4))
@@ -126,10 +124,10 @@ def fig12(out):
     ax.plot(s, [x["val_combined"] for x in r], color=C1, label="validation (100-window subset)")
     ax.axvline(d["best_step"], color=C2, ls="--", lw=1); ax.text(d["best_step"], ax.get_ylim()[1] * 0.95, f" retained: step {d['best_step']}", color=C2, fontsize=8)
     ax.set_xlabel("optimizer step"); ax.set_ylabel("combined loss (0.35 label + 0.65 role)"); ax.legend(frameon=False)
-    save(fig, out, 12)
+    save(fig, out, 11)
 
 
-def fig13(out):
+def fig12(out):
     m = J("confusion_matrix.json")["rows_true_cols_pred"]
     cols = CODES + ["unparseable"]
     a = np.array([[m[t][p] for p in cols] for t in CODES], dtype=float)
@@ -143,7 +141,7 @@ def fig13(out):
     ax.set_xticks(range(len(cols))); ax.set_xticklabels([c if c in ("benign", "unparseable") else f"L{c}" for c in cols], rotation=30)
     ax.set_yticks(range(len(CODES))); ax.set_yticklabels([NAMES[c] for c in CODES], fontsize=8)
     ax.set_xlabel("predicted"); ax.set_ylabel("true")
-    save(fig, out, 13)
+    save(fig, out, 12)
 
 
 def _dumbbell(out, n, a, b, la, lb):
@@ -160,50 +158,48 @@ def _dumbbell(out, n, a, b, la, lb):
     save(fig, out, n)
 
 
-def fig14(out):
+def fig13(out):
     d = J("per_class_f1.json")
-    _dumbbell(out, 14, d["model_alone"], d["live_agent"], "Model alone", "Live agent")
+    _dumbbell(out, 13, d["model_alone"], d["final_agent"], "Model alone", "Final agent")
+
+
+def fig14(out):
+    d = J("feedback_cycles.json"); pts = d["test"]; x = np.arange(len(pts))
+    fig, ax = plt.subplots(figsize=(8.5, 4.2)); ax2 = ax.twinx()
+    ax.plot(x, [100 * p["accuracy"] for p in pts], "o-", color=C1)
+    ax2.plot(x, [100 * p["false_alarm_rate"] for p in pts], "s--", color=C2)
+    ax.set_xticks(x); ax.set_xticklabels(["no rules"] + [p["after_cycle"] for p in pts[1:]])
+    ax.set_xlabel("rules in effect after cycle (C = replay, LV = live)")
+    ax.set_ylabel("test accuracy (%)", color=C1); ax2.set_ylabel("false alarms on benign windows (%)", color=C2)
+    ax2.spines["right"].set_visible(True)
+    save(fig, out, 14)
 
 
 def fig15(out):
-    d = J("feedback_cycles.json")
-    pts = [(f"R{k}", v) for k, v in d["replay"].items()] + [(f"L{k}", v) for k, v in d["live"].items()] + [("final", d["final"])]
-    x = np.arange(len(pts))
-    fig, ax = plt.subplots(figsize=(8.5, 4.2)); ax2 = ax.twinx()
-    ax.plot(x, [100 * p[1]["accuracy"] for p in pts], "o-", color=C1, label="test accuracy")
-    ax2.plot(x, [100 * p[1]["false_alarm_rate"] for p in pts], "s--", color=C2, label="false alarms on benign")
-    ax.set_xticks(x); ax.set_xticklabels([p[0] for p in pts]); ax.set_xlabel("cycle (R = replay, L = live; rules in effect)")
-    ax.set_ylabel("test accuracy (%)", color=C1); ax2.set_ylabel("false alarms on benign windows (%)", color=C2)
-    ax2.spines["right"].set_visible(True)
-    save(fig, out, 15)
-
-
-def fig18(out):
-    d = J("live_detection_time.json"); t = np.array(d["detection_s"])
+    d = J("live_decision_time.json"); t = np.array(d["decision_s"])
     roll = np.convolve(t, np.ones(50) / 50, mode="valid")
     fig, ax = plt.subplots(figsize=(9, 4))
     ax.plot(range(len(t)), t, color="#c8d6ea", lw=0.8, label="per block")
     ax.plot(range(49, len(t)), roll, color=C1, lw=1.6, label="50-block rolling mean")
     ax.axhline(12, color=C2, ls="--", lw=1, label="12-s block interval")
-    ax.set_xlabel("live block (in order)"); ax.set_ylabel("detection time (s)"); ax.legend(frameon=False, fontsize=8)
-    save(fig, out, 18)
+    ax.set_xlabel("live block (in order)"); ax.set_ylabel("decision time (s)"); ax.legend(frameon=False, fontsize=8)
+    save(fig, out, 15)
 
 
-def fig19(out):
-    rows = J("ablation_components.json")["rows"]
-    ks = [k for k in rows if k.startswith("A")]
+def fig16(out):
+    rows = J("ablation_components.json")["rows"]; ks = list(rows)
     fig, ax = plt.subplots(figsize=(9, 4.5)); ax2 = ax.twinx()
     acc = [100 * rows[k]["accuracy"] for k in ks]; fa = [100 * rows[k]["false_alarm_rate"] for k in ks]
-    ax.bar(range(len(ks)), acc, color=C1, label="accuracy")
+    ax.bar(range(len(ks)), acc, color=C1)
     for i, v in enumerate(acc):
         ax.text(i, v + 1, f"{v:.1f}", ha="center", fontsize=8)
-    ax2.plot(range(len(ks)), fa, "o-", color=C2, label="false alarms on benign")
-    ax.set_xticks(range(len(ks))); ax.set_xticklabels([k.split(" ", 1)[1] if " " in k else k for k in ks], rotation=20, ha="right", fontsize=8)
-    ax.set_ylabel("test accuracy (%)"); ax2.set_ylabel("false alarms on benign (%)"); ax2.spines["right"].set_visible(True)
-    save(fig, out, 19)
+    ax2.plot(range(len(ks)), fa, "o-", color=C2)
+    ax.set_xticks(range(len(ks))); ax.set_xticklabels([k.split(" ", 1)[1] for k in ks], rotation=20, ha="right", fontsize=8)
+    ax.set_ylabel("test accuracy (%)", color=C1); ax2.set_ylabel("false alarms on benign (%)", color=C2); ax2.spines["right"].set_visible(True)
+    save(fig, out, 16)
 
 
-def fig20(out):
+def fig17(out):
     c = J("ablation_knowledge.json")["conditions"]
     ks = [k for k in ("tier0", "tier1", "tier2", "tier3", "wrong_label") if k in c]
     fig, ax = plt.subplots(figsize=(7.5, 4.2)); ax2 = ax.twinx()
@@ -212,17 +208,17 @@ def fig20(out):
     for i, v in enumerate(acc):
         ax.text(i, v + 0.4, f"{v:.2f}", ha="center", fontsize=8)
     ax2.plot(range(len(ks)), [100 * c[k]["false_alarm_rate_benign"] for k in ks], "o-", color=C2)
-    ax.set_ylim(70, 96); ax.set_xticks(range(len(ks))); ax.set_xticklabels(["Tier 0", "Tier 1", "Tier 2", "Tier 3", "Wrong label"][:len(ks)])
+    ax.set_ylim(75, 96); ax.set_xticks(range(len(ks))); ax.set_xticklabels(["Tier 0", "Tier 1", "Tier 2", "Tier 3", "Wrong label"][:len(ks)])
     ax.set_ylabel("test accuracy (%)"); ax2.set_ylabel("false alarms on benign (%)", color=C2); ax2.spines["right"].set_visible(True)
-    save(fig, out, 20)
+    save(fig, out, 17)
 
 
-def fig21(out):
+def fig19(out):
     d = J("frace_per_class_f1.json")
-    _dumbbell(out, 21, d["frace_mean"], d["live_agent"], "FRACE (mean of 5 seeds)", "Live agent")
+    _dumbbell(out, 19, d["frace_mean"], d["final_agent"], "FRACE (mean of 5 seeds)", "Final agent")
 
 
-def fig22(out):
+def fig18(out):
     c = J("ablation_knowledge.json")["conditions"]
     ks = [k for k in ("tier0", "tier1", "tier2", "tier3", "wrong_label") if k in c]
     m = np.array([[c[k]["f1_per_class"][l] for k in ks] for l in CODES])
@@ -234,11 +230,10 @@ def fig22(out):
     ax.set_xticks(range(len(ks))); ax.set_xticklabels(["Tier 0", "Tier 1", "Tier 2", "Tier 3", "Wrong label"][:len(ks)])
     ax.set_yticks(range(len(CODES))); ax.set_yticklabels([NAMES[l] for l in CODES], fontsize=8)
     fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label("F1 (test)")
-    save(fig, out, 22)
+    save(fig, out, 18)
 
 
-FIGS = {6: fig6, 8: fig8, 9: fig9, 10: fig10, 11: fig11, 12: fig12, 13: fig13, 14: fig14, 15: fig15,
-        18: fig18, 19: fig19, 20: fig20, 21: fig21, 22: fig22}
+FIGS = {n: globals()[f"fig{n}"] for n in range(6, 20)}
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

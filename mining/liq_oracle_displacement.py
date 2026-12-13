@@ -93,7 +93,7 @@ COMPOUND_BONUS_TARGET = 1.08
 ANSWER_UPDATED_TOPIC = "0x0559884fd3a460db3073b7fc896cc77986f16e378210ded43186175bf646fc5f"
 
 # How many blocks before B_i to scan for oracle updates
-ORACLE_SCAN_WINDOW = 3   # H5: update within the three preceding blocks (paper, Section 3.2.3)
+ORACLE_SCAN_WINDOW = 3   # H5: update within the three preceding blocks (paper, Section 3.4.1)
 
 # ── ASSET-AWARE ORACLE FILTERING (added after diagnostic confirmed 80.5% of
 # original oracle attachments were for a causally IRRELEVANT asset) ──

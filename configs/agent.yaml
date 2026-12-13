@@ -4,12 +4,14 @@ model:
   base: meta-llama/Llama-3.2-3B-Instruct
   adapter: models/adapter                  # FRL_ADAPTER_DIR; LoRA merged into the base weights at load time
   decoding: greedy
-  max_new_tokens: 512                      # full report; the real-time path stops once the label is known
+  max_new_tokens: 512                      # evaluation path: complete answer; the deployed path stops once the label is known
   max_input_tokens: 17920
 
 knowledge:
-  deployed_tier: 2                         # definitions + heuristic definitions + tie-break rules + weights
-  rule_texts: rag/knowledge_base/learned_rule_texts.json   # CLEAN_LOOP_RULES (live agent)
+  deployed_tier: 3                         # definitions, heuristic definitions, tie-break rules, weights, relationships, worked examples
+                                           # chosen by the highest validation accuracy (94.10 %)
+  example_store: data/training_windows/train_raft.json     # worked examples come from the training windows only
+  rule_texts: rag/knowledge_base/learned_rule_texts.json   # 6 retained texts (CLEAN_LOOP_RULES)
 
 windows:
   blocks_per_tip: 4                        # the new block and its three preceding blocks
@@ -30,9 +32,9 @@ routing_signal_order:                      # rag/router.py, first match wins, at
 tie_break_rules: 11                         # rag/kb_loader.py DISAMBIGUATION_RULES_V18
 
 guard_rules:
-  file: agent/rules/guard_rules.json       # GUARD_RULES; 22 rules, checked in file order, first veto ends processing
+  file: agent/rules/guard_rules.json       # GUARD_RULES; 21 rules, checked in file order, first veto ends processing
   replay_rules: 8                          # C1-L1 ... C4-L3 (agent/rules/guard_rules_replay.json)
-  live_rules: 14                           # LV1-L1 ... LV5-V4 (use the role resolver's candidates)
+  live_rules: 13                           # LV1-L1 ... LV5-V4-0.05 (use the role resolver's candidates)
 
 log_tool:
   applies_to_labels: [6, 7]                # one shape -> that label; none / both / missing receipts -> keep the answer
@@ -46,16 +48,22 @@ feedback_loop:
   windows_per_cycle: 1000
   replay_cycles: 5                         # 4 learning cycles + 1 frozen confirmation cycle
   live_cycles: 6
-  max_veto_share_of_labelled_attacks: 0.02 # per class, across train/val/test
-  test_accuracy_must_not_drop: true
-  rule_text_gate: {subset: windows/splits/test_subset_225_ids.txt, min_accuracy: 0.92}
+  max_veto_share_of_labelled_attacks: 0.02 # per class, in the training AND in the validation split
+  validation_accuracy_must_not_drop: true  # agent/feedback/decide_rules.py
+  rule_text_gate:                          # agent/feedback/gate_rule_texts.py
+    subset: windows/splits/val_subset_225_ids.txt
+    keep_if: accuracy on the subset is not below the highest accuracy reached so far (start - the model alone)
 
 realtime:                                  # agent/realtime.py flags used for the live run
   flags: [--early-digit, --prose-label, --spec, --fast-argmax, --lcp, --quote, --compile, --skip-overlimit,
-          --metrics, --policy fifo, --warm, --skip-covered]
+          --metrics, --policy fifo, --warm, --skip-covered, --tier 3, --example-store <training windows>,
+          --latency-fixes, --max-prefixes 8, --split-examples]
   measures:
-    - shared prefix (instruction + retrieved knowledge) computed once and reused   (prefix KV cache)
+    - shared prefix (instruction + retrieved knowledge) computed once and reused; at tier 3 it ends just before
+      the worked examples (prefix KV cache, --split-examples)
     - stop at the label; fixed answer opening drafted and kept only where it matches greedy decoding
     - skip windows contained in another window of the same or the three preceding blocks (--skip-covered)
     - three processes (window construction / GPU inference / verification) on a compiled model (--compile)
+    - the log tool and the guard rules reuse the receipts fetched with each block (--latency-fixes)
+  live_run: {first_block: 26612458, blocks: 1199, minutes: 240}
   block_interval_s: 12

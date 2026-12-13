@@ -1,0 +1,53 @@
+{
+ "cycle": 4,
+ "blocks": 33,
+ "windows_checked": 1041,
+ "raw_alarms": 432,
+ "published": 23,
+ "confirmed_mistakes": 13,
+ "consistent": 9,
+ "unclear": 1,
+ "per_1000_windows": {
+  "raw": 415.0,
+  "published": 22.1,
+  "mistakes": 12.5,
+  "consistent": 8.6
+ },
+ "mistake_share_of_published": 0.565,
+ "by_label": {
+  "0": {
+   "published": 12,
+   "mistake": 5,
+   "consistent": 7
+  },
+  "1": {
+   "published": 11,
+   "mistake": 8,
+   "unclear": 1,
+   "consistent": 2
+  }
+ },
+ "mistake_patterns": [
+  {
+   "label": "0",
+   "reason": "no victim transaction could be named",
+   "n": 5
+  },
+  {
+   "label": "1",
+   "reason": "no complete front / victim / back triple could be named",
+   "n": 4
+  },
+  {
+   "label": "1",
+   "reason": "front and back legs are not the same actor",
+   "n": 3
+  },
+  {
+   "label": "1",
+   "reason": "named legs are not front < victim < back in one block",
+   "n": 1
+  }
+ ],
+ "windows_not_rebuilt": 0
+}

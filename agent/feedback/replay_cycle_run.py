@@ -1,4 +1,4 @@
-"""loop_v3 live segment (2026-10-04): FROZEN v23 + tier-2 routed RAG (+ learned RAG rules via env CLEAN_LOOP_RULES
+"""Replay-cycle run: FROZEN fine-tuned model + tier-3 routed RAG (+ learned RAG rules via env CLEAN_LOOP_RULES
 when set) over FRESH stream windows; saves EVERY decision (full window embedded for non-benign calls).
 Copy of clean_loop_r2/audit_run.py with an explicit output path; resumable. No referee here (post.py judges)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -19,7 +19,7 @@ for r in a.ranges.split(","):
     rows = load_recording_windows(r)
     wins += [(r, a.start + i, tip, w) for i, (tip, w) in enumerate(rows[a.start:a.start + a.n_per_range])]
 print(f"[live] {len(wins)} windows, rules env={os.environ.get('CLEAN_LOOP_RULES')}", flush=True)
-fn = real_verdict_fn(a.adapter_dir, 2, 512, lora_merge=True, lessons_placement="before_response", lessons_style="worked_example")
+fn = real_verdict_fn(a.adapter_dir, 3, 512, lora_merge=True, lessons_placement="before_response", lessons_style="worked_example")
 import router as content_router
 out = Path(a.out)
 done = set()

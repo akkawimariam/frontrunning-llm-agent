@@ -1,8 +1,8 @@
-"""Exact McNemar test (Section 5.3, "Statistical testing").
+"""Exact McNemar test (Section 5.3).
 
 Two systems evaluated on the same windows are compared using only the windows on which exactly one of
 them is correct; the p-value is the two-sided exact binomial probability (same formula as
-evaluation/agent_test_scores.py and evaluation/frace/frace_common.py).
+evaluation/scoring.py).
 
 usage:
   python evaluation/mcnemar.py A_raw.jsonl B_raw.jsonl        # two generation files of evaluate_model.py

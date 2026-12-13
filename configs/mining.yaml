@@ -1,4 +1,4 @@
-# Mining detectors (Section 3.2). Reference values: the detector scripts in mining/ hold the same constants
+# Mining detectors (Sections 3.3 and 3.4). Reference values: the detector scripts in mining/ hold the same constants
 # (the scripts are authoritative; this file documents them in one place).
 
 rpc:

@@ -333,6 +333,19 @@ def build_windows_for_range(
             )
         else:
             ext_blocks = block_range_results
+        if window_builder == "event_anchored" and chain_tool.REUSE_BLOCK_RECEIPTS:
+            # Receipt reuse (opt-in): fetch the block receipts the event-anchored pass needs anyway
+            # (same blocks: [first tx block - ORACLE_SCAN_BACK, tip], same cache) BEFORE the resource-key
+            # enrichment, and let chain_tool serve its per-tx receipt lookups from them.
+            import event_anchored_window
+            try:
+                _lean, _s, _t = event_anchored_window._lean_index(ext_blocks)
+                if _lean:
+                    _w3 = chain_tool.connect(rpc_url)
+                    for _bn in range(max(0, _s - event_anchored_window.ORACLE_SCAN_BACK), _t + 1):
+                        chain_tool.seed_block_receipts(event_anchored_window._block_receipts(_w3, _bn))
+            except Exception as e:  # reuse is an optimisation only: fall back to per-tx receipts
+                print(f"[event_anchored] receipt prefetch failed ({type(e).__name__}: {e}); per-tx receipts")
         windows = resource_key_window.build_resource_key_windows(
             ext_blocks,
             rpc_url=rpc_url,

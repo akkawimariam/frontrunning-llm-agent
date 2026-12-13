@@ -1,0 +1,10 @@
+[
+ {"id": "C3-L0", "label": "0", "check": "same_sender_claimed", "added_after_cycle": 3,
+  "source_mistakes": "cycle 3: 1/1 published L0 alarm (human-confirmed): claimed attacker and victim sent by the same address",
+  "why": "a front-run needs two different parties: real L0/L1 attacker and victim never share a sender (2000/2000 each)",
+  "rag_text": "Displacement (label 0): the attacker and victim are two different parties; transactions sent by the same address cannot be attacker and victim of each other."},
+ {"id": "C3-L1", "label": "1", "check": "same_sender_claimed", "added_after_cycle": 3,
+  "source_mistakes": "cycle 3: published L1 alarms with structurally impossible claimed legs (human-confirmed)",
+  "why": "a sandwich needs two different parties: real L1 attacker and victim never share a sender",
+  "rag_text": "Insertion (label 1): the attacker and victim are two different parties; transactions sent by the same address cannot be attacker and victim of each other."}
+]

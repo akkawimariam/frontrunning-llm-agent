@@ -1,7 +1,7 @@
-"""Cycle analysis (CPU). usage: python post.py <cycle> [--test-only --rules-upto N]
- 1. system decision per live window: frozen-v23 answer -> L6/L7 log tool (baseline) -> guard rules learned BEFORE this cycle
- 2. audit: referee_v2 judge on every PUBLISHED alarm: veto = confirmed mistake, pass/abstain = manual review list
- 3. full-test replay (ground truth): v23 saved outputs -> log tool -> guard rules (same rule set)
+"""Cycle analysis (CPU). usage: python agent/feedback/replay_cycle_review.py <cycle> [--val-only --rules-upto N]
+ 1. system decision per live window: model answer -> L6/L7 log tool (baseline) -> guard rules learned BEFORE this cycle
+ 2. audit: the fixed auditor on every PUBLISHED alarm: veto = confirmed mistake, pass/abstain = manual review list
+ 3. validation replay: stored tier-3 outputs -> log tool -> guard rules (same rule set)
 Writes cycle<k>_summary.json and cycle<k>_review.jsonl; appends a line to metrics.jsonl."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -13,7 +13,7 @@ import log_tool as l67_tool, guard_rules as guard
 from auditor import judge, CHECKS
 
 ap = argparse.ArgumentParser()
-ap.add_argument("cycle", type=int); ap.add_argument("--test-only", action="store_true")
+ap.add_argument("cycle", type=int); ap.add_argument("--val-only", action="store_true")
 ap.add_argument("--rules-upto", type=int, default=None, help="default: cycle-1 (rules learned before this cycle)")
 a = ap.parse_args()
 K = a.cycle; UPTO = a.rules_upto if a.rules_upto is not None else K - 1
@@ -30,19 +30,20 @@ def score(pairs):
     return {"acc": round(sum(t == p for t, p in pairs) / len(pairs), 4), "macro_f1": round(sum(f1.values()) / len(f1), 4), "recall": rec}
 
 
-# ---- full-test replay -------------------------------------------------------------------------------
-test = {w["window_id"]: w for w in json.load(open(_paths.TEST_FILE))}
-rec_test = l67_tool.load_cache([_paths.TEST_RECEIPTS])
+# ---- validation replay ------------------------------------------------------------------------------
+_paths.unpack_receipts()
+val = {w["window_id"]: w for w in json.load(open(_paths.VAL_FILE, encoding="utf-8"))}
+rec_val = l67_tool.load_cache([_paths.VAL_RECEIPTS, _paths.BENIGN_LIQ_RECEIPTS, _paths.TEST_RECEIPTS])
 pairs = []
-for l in open(_paths.V23_TEST_TIER2):
-    r = json.loads(l); t, p = str(r["true"]), str(r["pred"]); w = test[r["window_id"]]
+for l in open(_paths.STORED_OUTPUTS / "val_tier3_texts.jsonl", encoding="utf-8"):
+    r = json.loads(l); t, p = str(r["true"]), str(r["pred"]); w = val[r["window_id"]]
     if p in ("6", "7"):
-        p = l67_tool.decide(w, rec_test)[0] or p
+        p = l67_tool.decide(w, rec_val)[0] or p
     p = guard.apply(strip(w), p, rules)[0]
     pairs.append((t, p))
-fulltest = score(pairs)
-print(f"[post] full-test replay with {len(rules)} guard rules (upto cycle {UPTO}): {fulltest}")
-if a.test_only:
+valreplay = score(pairs)
+print(f"[post] validation replay with {len(rules)} guard rules (upto cycle {UPTO}): {valreplay}")
+if a.val_only:
     sys.exit(0)
 
 # ---- live cycle -------------------------------------------------------------------------------------
@@ -86,11 +87,11 @@ summary = {"cycle": K, "time": time.strftime("%Y-%m-%d %H:%M"), "windows": n, "g
            "counts": dict(C), "per_100": {k: round(100 * C[k] / n, 2) for k in ("raw_alarms", "published_alarms", "confirmed_mistakes", "raw_confirmed_mistakes")},
            "published_by_label": {l: dict(c) for l, c in sorted(per.items())}, "receipt_fetch_failed": failed,
            "mistake_patterns": collections.Counter(f"L{m['label']}|{m['family']}|{m['why'][:60]}" for m in mistakes).most_common(),
-           "fulltest_replay": fulltest}
+           "validation_replay": valreplay}
 json.dump(summary, open(HERE / f"cycle{K}_summary.json", "w"), indent=1)
 with open(HERE / f"cycle{K}_review.jsonl", "w") as f:
     for it in review + mistakes:
         f.write(json.dumps(it) + "\n")
 with open(HERE / "metrics.jsonl", "a") as f:
-    f.write(json.dumps({k: summary[k] for k in ("cycle", "time", "windows", "guard_rules_active", "per_100", "fulltest_replay")}) + "\n")
-print(json.dumps({k: v for k, v in summary.items() if k != "fulltest_replay"}, indent=1))
+    f.write(json.dumps({k: summary[k] for k in ("cycle", "time", "windows", "guard_rules_active", "per_100", "validation_replay")}) + "\n")
+print(json.dumps({k: v for k, v in summary.items() if k != "validation_replay"}, indent=1))

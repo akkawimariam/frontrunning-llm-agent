@@ -11,7 +11,7 @@ a. Swap before the liquidation. For every pre-liquidation swap log (emitter = po
 b. Flash loan in the same tx, detectable from logs: Aave V1 / V2 FlashLoan, Balancer V2 FlashLoan, Uniswap V3 Flash
    events; dYdX Solo (0x1e0447b1...): the SoloMargin contract both sends and receives the same token in the tx;
    flash swap: a Uniswap V2 / V3 pool pays a token out before the liquidation log and its Swap log comes after it.
-c. Relevant price update (same rule as Table 4.8 / l6_l7_race_signatures.py): in an earlier tx of the same block;
+c. Relevant price update (same rule as l6_l7_race_signatures.py): in an earlier tx of the same block;
    inside the liquidation tx before the liquidation log; none found.
 d. Price source vs traded pool: the traded emitters are compared with every price-source / oracle address stored for
    these assets (the 65-case check l7_liquidatable_cause_sample.json, Chainlink feed map oracle_contract_descriptions.json)

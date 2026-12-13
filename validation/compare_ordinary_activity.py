@@ -1,13 +1,13 @@
-"""Comparison of each mined class with ordinary activity of the same kind (Sections 5.2 and 6.2.3, Fig. 8).
+"""Comparison of each mined class with ordinary activity of the same kind (Sections 5.2 and 6.2.3, Fig. 7).
 
 Each step runs one original analysis script on the mining outputs (work/mining/...), the stored block caches
 (work/mining/*/s2_blocks_output) and, where noted, an archive node (ETH_RPC_URL). Results go to work/validation.
 
-  l3      mint sniping: gas ratio vs the project's other minters, first mint in block, victims    (Fig. 8)
-  l4      buy displacement: cross-block / equal-gas groups vs ordinary buyers, attacker recurrence (Fig. 8)
-  l5      auction overbid: exact minimum raise, later-block follow-up, win rate, concentration      (Fig. 8)
+  l3      mint sniping: gas ratio vs the project's other minters, first mint in block, victims    (Fig. 7)
+  l4      buy displacement: cross-block / equal-gas groups vs ordinary buyers, attacker recurrence (Fig. 7)
+  l5      auction overbid: exact minimum raise, later-block follow-up, win rate, concentration      (Fig. 7)
   l6l7_race   both liquidation classes: gap to the preceding price update, failed competing attempts
-  l6l7_gas    gas ratio vs comparable liquidations preceded by a price update                       (Fig. 8)
+  l6l7_gas    gas ratio vs comparable liquidations preceded by a price update                       (Fig. 7)
   l7_payments direct payments to the block's fee recipient (needs ETH_RPC_URL)
   l7_mechanism   relevant update before the liquidation, swap buys the debt asset, flash loans
   l7_price_sources  price source of each asset at the previous block (needs ETH_RPC_URL)

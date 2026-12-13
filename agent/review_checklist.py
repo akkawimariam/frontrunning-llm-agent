@@ -1,12 +1,12 @@
-"""Fixed per-class review checklist for published alarms of the feedback loop (originally review_standard.py).
-Frozen before the first live cycle and validated on labelled test windows (evaluation/validate_review_checklist.py).
+"""Fixed per-class review checklist for published alarms of the feedback loop .
+Frozen before the first live cycle and checked on labelled windows (evaluation/validate_review_checklist.py).
 
 Role in the review procedure (docs/REVIEW_PROCEDURE.md): the auditor (auditor.py) checks every published alarm and
 its vetoes are confirmed mistakes. According to the first author, during each cycle she reviewed by hand the published
 alarms that passed the auditor, using this checklist, and this script was run on them as a consistency check of her
 verdicts; the two agreed. The per-alarm verdicts recorded in lv<k>_review.jsonl ("review", "verdict") are this
-script's output. The pooled rates over all 2,480 raw live alarms (evaluation/live_alarm_rates.py) were computed by the
-auditor plus this script, not by manual review.
+script's output. The live rates of the final agent
+(evaluation/live_alarm_rates.py) were computed by the auditor plus this script, not by manual review.
 
 review(window, label, roles, receipts) -> ("consistent" | "mistake" | "unclear", reason)
   roles    = role resolver output for the published label (attacker_tx, victim_tx, profit_tx, oracle_tx, attacker_tx_all)

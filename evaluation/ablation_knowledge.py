@@ -1,18 +1,13 @@
-"""Knowledge ablation (Section 6.6.2, Figs. 20 and 22).
+"""Knowledge ablation (Section 6.6.2, Figs. 17 and 18) and choice of the deployed tier (validation).
 
-Scores the fine-tuned model's test generations under each forced knowledge condition (tiers 0-3 and the
-wrong-label condition), with exact McNemar tests between conditions, and the router's coverage of the
-true class on the test windows.
+Scores the fine-tuned model's generations under each forced knowledge condition (tiers 0-3 on validation and test, the
+wrong-label condition on test), with exact McNemar tests between all conditions, and the router's coverage of the true class
+on the test windows. Model labels only: no log tool, no guard rules. An unparseable answer counts as wrong and as no alarm.
 
-The generations are produced on the GPU by evaluation/evaluate_model.py, one condition per run:
-  python evaluation/evaluate_model.py --adapter-dir models/adapter --conditions tier0   --out work/model_outputs/v23_bare_tier0.json
-  python evaluation/evaluate_model.py --adapter-dir models/adapter --conditions tier1   --out work/model_outputs/v23_tier1.json
-  python evaluation/evaluate_model.py --adapter-dir models/adapter --conditions tier2   --out work/model_outputs/v23_tier2.json
-  python evaluation/evaluate_model.py --adapter-dir models/adapter --conditions tier3   --out work/model_outputs/v23_tier3.json
-  python evaluation/evaluate_model.py --adapter-dir models/adapter --conditions corrupt2 --out work/model_outputs/v23_corrupt2.json
-each writes <out stem>_<condition>_raw.jsonl next to --out. An unparseable answer counts as wrong and as no alarm.
+The generations (results/model_outputs) were produced on the GPU by evaluation/evaluate_model.py, one condition per run, with
+--conditions tier0 | tier1 | tier2 | tier3 | corrupt2 (corrupt2 = tier-2 knowledge of the most confusable wrong class).
 
-usage: python evaluation/ablation_knowledge.py [--raw-dir work/model_outputs]   -> work/results/ablation_knowledge.json
+usage: python evaluation/ablation_knowledge.py [--raw-dir results/model_outputs]   -> work/results/ablation_knowledge.json
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -20,6 +15,7 @@ import paths as _paths; _paths.add_to_sys_path()
 
 import argparse
 import collections
+import itertools
 import json
 from pathlib import Path
 
@@ -27,15 +23,7 @@ from mcnemar import mcnemar, load_raw
 
 LABELS = ["0", "1", "2", "3", "4", "5", "6", "7", "benign"]
 ATTACK = set(LABELS[:-1])
-CONDITIONS = {   # condition -> generation file (names as written by evaluate_model.py, see the docstring)
-    "tier0": "v23_bare_tier0_tier0_raw.jsonl",
-    "tier1": "v23_tier1_tier1_raw.jsonl",
-    "tier2": "v23_tier2_tier2_raw.jsonl",
-    "tier3": "v23_tier3_tier3_raw.jsonl",
-    "wrong_label": "v23_corrupt2_corrupt2_raw.jsonl",
-}
-PAIRS = [("tier1", "tier0"), ("tier2", "tier0"), ("tier3", "tier0"), ("tier2", "tier1"), ("tier3", "tier2"),
-         ("tier3", "tier1"), ("wrong_label", "tier0"), ("wrong_label", "tier2")]
+CONDITIONS = {"test": ["tier0", "tier1", "tier2", "tier3", "wrong_label"], "val": ["tier0", "tier1", "tier2", "tier3"]}
 
 
 def score(true, pred):
@@ -85,31 +73,24 @@ def router_coverage(test_file):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--raw-dir", default=str(_paths.MODEL_OUTPUTS))
+    ap.add_argument("--raw-dir", default=str(_paths.STORED_OUTPUTS))
     ap.add_argument("--test-file", default=str(_paths.TEST_FILE))
     ap.add_argument("--out", default=str(_paths.RESULTS / "ablation_knowledge.json"))
     a = ap.parse_args()
-    runs = {}
-    for cond, fname in CONDITIONS.items():
-        p = Path(a.raw_dir) / fname
-        if p.exists():
-            runs[cond] = load_raw(p)
-        else:
-            print(f"[knowledge] missing {p} -- condition {cond} skipped")
-    out = {"conditions": {c: score(*r) for c, r in runs.items()}, "mcnemar": {}}
-    for x, y in PAIRS:
-        if x in runs and y in runs:
-            true = runs[x][0]
-            out["mcnemar"][f"{x} vs {y}"] = mcnemar(true, runs[x][1], runs[y][1])
+    out = {}
+    for split, conds in CONDITIONS.items():
+        runs = {c: load_raw(Path(a.raw_dir) / f"{split}_{c}.jsonl") for c in conds if (Path(a.raw_dir) / f"{split}_{c}.jsonl").exists()}
+        o = out[split] = {"conditions": {c: score(*r) for c, r in runs.items()}, "mcnemar": {}}
+        for x, y in itertools.combinations(runs, 2):
+            o["mcnemar"][f"{x} vs {y}"] = mcnemar(runs[x][0], runs[x][1], runs[y][1])
+        for c, s in o["conditions"].items():
+            print(f"{split:5s}{c:12s} acc {100 * s['accuracy']:.2f} %  macro-F1 {s['macro_f1']:.3f}  "
+                  f"false alarms {100 * s['false_alarm_rate_benign']:.1f} %  unparseable {100 * s['unparseable_share']:.2f} %")
+        for k, v in o["mcnemar"].items():
+            print(f"  McNemar {split} {k:22s} p = {v['p_value']:.3g}  ({v['only_first_correct']} vs {v['only_second_correct']})")
     if Path(a.test_file).exists():
         out["router"] = router_coverage(a.test_file)
-    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     json.dump(out, open(a.out, "w", encoding="utf-8"), indent=1)
-    for c, s in out["conditions"].items():
-        print(f"{c:12s} acc {100 * s['accuracy']:.2f} %  macro-F1 {s['macro_f1']:.3f}  "
-              f"false alarms {100 * s['false_alarm_rate_benign']:.1f} %  unparseable {100 * s['unparseable_share']:.2f} %")
-    for k, v in out["mcnemar"].items():
-        print(f"McNemar {k:22s} p = {v['p_value']:.3g}  ({v['only_first_correct']} vs {v['only_second_correct']})")
     if "router" in out:
         r = out["router"]
         print(f"router: true class routed {100 * r['attack_windows_true_class_routed']:.1f} % of attack windows; "

@@ -1,0 +1,66 @@
+{
+ "cycle": 3,
+ "time": "2026-10-04 22:36",
+ "windows": 1000,
+ "guard_rules_active": [
+  "C1-L1",
+  "C1-L7",
+  "C1-L5",
+  "C2-L2",
+  "C2-L4",
+  "C2-L7"
+ ],
+ "counts": {
+  "raw_alarms": 130,
+  "raw_confirmed_mistakes": 73,
+  "guard_blocked": 112,
+  "parse_fail": 6,
+  "published_alarms": 18
+ },
+ "per_100": {
+  "raw_alarms": 13.0,
+  "published_alarms": 1.8,
+  "confirmed_mistakes": 0.0,
+  "raw_confirmed_mistakes": 7.3
+ },
+ "published_by_label": {
+  "0": {
+   "pass": 1
+  },
+  "1": {
+   "guard_blocked": 10,
+   "pass": 3
+  },
+  "2": {
+   "guard_blocked": 45,
+   "pass": 13
+  },
+  "4": {
+   "guard_blocked": 23,
+   "pass": 1
+  },
+  "5": {
+   "guard_blocked": 1
+  },
+  "7": {
+   "guard_blocked": 33
+  }
+ },
+ "receipt_fetch_failed": 0,
+ "mistake_patterns": [],
+ "fulltest_replay": {
+  "acc": 0.9443,
+  "macro_f1": 0.9444,
+  "recall": {
+   "0": 0.936,
+   "1": 0.963,
+   "2": 0.986,
+   "3": 0.969,
+   "4": 0.983,
+   "5": 0.818,
+   "6": 0.917,
+   "7": 0.915,
+   "benign": 0.927
+  }
+ }
+}

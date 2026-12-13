@@ -1,0 +1,73 @@
+{
+ "real_attacks_true_label": {
+  "0": {
+   "consistent": 285,
+   "mistake": 11
+  },
+  "1": {
+   "consistent": 261,
+   "mistake": 18,
+   "unclear": 17
+  },
+  "2": {
+   "consistent": 197,
+   "mistake": 23
+  },
+  "3": {
+   "consistent": 207,
+   "mistake": 16
+  },
+  "4": {
+   "consistent": 292,
+   "mistake": 5
+  },
+  "5": {
+   "consistent": 66
+  },
+  "6": {
+   "consistent": 292,
+   "mistake": 8
+  },
+  "7": {
+   "consistent": 204,
+   "mistake": 7
+  }
+ },
+ "benign_as_attack": {
+  "0": {
+   "consistent": 48,
+   "mistake": 323
+  },
+  "1": {
+   "mistake": 324,
+   "unclear": 42,
+   "consistent": 5
+  },
+  "2": {
+   "mistake": 357,
+   "consistent": 14
+  },
+  "3": {
+   "mistake": 327,
+   "consistent": 44
+  },
+  "4": {
+   "mistake": 357,
+   "consistent": 14
+  },
+  "5": {
+   "mistake": 365,
+   "consistent": 6
+  },
+  "6": {
+   "unclear": 369,
+   "consistent": 1,
+   "mistake": 1
+  },
+  "7": {
+   "unclear": 368,
+   "consistent": 1,
+   "mistake": 2
+  }
+ }
+}

@@ -48,6 +48,9 @@ class SimProvider(HTTPProvider):
         self.sum_recorded_latency = 0.0   # sum of per-call latencies served
         self.by_method: Dict[str, int] = {}
         self.call_log = []                # (method, latency) in call order (record mode)
+        # opt-in: called as on_block(number:int, timestamp:int) for every successful eth_getBlockByNumber,
+        # so callers keep block timestamps as they are fetched instead of re-scanning the whole store per block
+        self.on_block = None
 
     def reset_counters(self):
         with self._lock:
@@ -64,6 +67,13 @@ class SimProvider(HTTPProvider):
             if isinstance(resp, dict) and "error" not in resp:
                 with self._lock:
                     self.store[k] = {"lat": dt, "r": json.dumps(resp)}
+                if self.on_block is not None and method == "eth_getBlockByNumber":
+                    try:
+                        r = resp.get("result") or {}
+                        if r.get("number") and r.get("timestamp"):
+                            self.on_block(int(r["number"], 16), int(r["timestamp"], 16))
+                    except Exception:
+                        pass
             with self._lock:
                 self.n_calls += 1
                 self.sum_recorded_latency += dt
@@ -90,12 +100,24 @@ def save_store(store: Dict[str, dict], path: Path) -> None:
             f.write(json.dumps({"k": k, "lat": v["lat"], "r": v["r"]}) + "\n")
 
 
-def load_store(path: Path) -> Dict[str, dict]:
+def load_store(path: Path, tolerant: bool = False) -> Dict[str, dict]:
+    """tolerant=True (opt-in): stop at a truncated end of file (live_final.rpc.jsonl.gz was cut off when the run
+    exited) and keep every complete entry before it, instead of raising."""
     store = {}
-    with gzip.open(path, "rt", encoding="utf-8") as f:
-        for line in f:
-            d = json.loads(line)
-            store[d["k"]] = {"lat": d["lat"], "r": d["r"]}
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                try:
+                    d = json.loads(line)
+                except json.JSONDecodeError:
+                    if tolerant:
+                        break
+                    raise
+                store[d["k"]] = {"lat": d["lat"], "r": d["r"]}
+    except (EOFError, OSError) as e:
+        if not tolerant:
+            raise
+        print(f"[rpc_sim] {Path(path).name}: truncated ({type(e).__name__}); kept {len(store)} complete entries", flush=True)
     return store
 
 

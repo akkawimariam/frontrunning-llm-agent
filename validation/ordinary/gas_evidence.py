@@ -1,12 +1,12 @@
-"""Gas evidence for Section 4.2 (26 Oct 2026). Stored block files only.
+"""Gas evidence for Section 6.2.3. Stored block files only.
 
 Gas ratio = the transaction's effective gas price / the median effective gas price of all transactions in its block.
 Effective gas price = receipt effectiveGasPrice, else tx gasPrice, else maxFeePerGas (the L6 detector's
 get_effective_gas_price / compute_block_gas_median). Unit = transaction. Period split at block 13,500,000.
 1. L4 (buy.zip blocks): attacker tx of the strict (908) / cross-block (952) / equal-gas (502) groups
-   (bose_agreement.l4_case first failing condition) vs the 3,721 ordinary purchases of Table 4.5, selected exactly as in
+   (bose_agreement.l4_case first failing condition) vs the 3,721 ordinary purchases of Section 6.2.3, selected exactly as in
    l4_relaxed_vs_strict.py.
-2./3. Liquidations (liquidation_s2_blocks_output/blocks.zip): L6 and L7 liquidation txs vs the Table 4.8 comparison group
+2./3. Liquidations (liquidation_s2_blocks_output/blocks.zip): L6 and L7 liquidation txs vs the comparison group of Section 6.2.3
    (other liquidation events with a relevant price update earlier in the same block; per-event rows from
    l6_l7_race_signatures.py -> outputs/l6_l7_race_events.jsonl), events collapsed to distinct transactions.
    L6 is compared with the comparison transactions that also have gas ratio >= 1.0 (the L6 detector's H4 gate).
