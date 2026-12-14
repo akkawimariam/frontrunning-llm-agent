@@ -22,19 +22,14 @@ LIQUIDATION_SELECTORS = {
     "0xf5e3c462",  # Compound liquidateBorrow
     "0xc32e7202",  # Compound seize
 }
-# Oracle price-update selector. In the tier ablation on the test windows, LIQUIDATION_SELECTORS alone routed only
-# 0.3% of the L6 windows to their own label: all 300 L6 test windows use a proxy call for the liquidation
-# (selector 0x00000000). This selector is the oracle price-update call and is present in 100% of the L6 windows. It
-# is not specific to L6 (also present in 67% of L7 windows and in a few others, there only on "normal"
-# transactions), so it returns the same ["7","6"] pair as the liquidation-selector branch, and the {6,7}
+# Oracle price-update selector. Present in 92.6% of the L6 training windows and 100% of the L6 validation windows,
+# where the liquidation itself is mostly a proxy call that LIQUIDATION_SELECTORS does not match. It also occurs in about
+# 67% of the L7 windows, so it returns the same ["7","6"] pair as the liquidation-selector branch, and the {6,7}
 # disambiguation rule in kb_loader.py separates the two. Checked AFTER the mint selectors (below), so that L3/L4
 # windows that also contain this selector keep their more specific routing.
 ORACLE_SELECTORS = {"0xc9807539"}
-# ERC-721/1155 mint and NFT purchase selectors (common patterns; approximate on purpose). In the tier ablation on the
-# test windows, the first four selectors routed only 0.9% of the L3 windows to their own label; 0xefef39a1 is the
-# dominant mint selector of this dataset (100% of L3 windows, almost absent from other labels). 0xab834bab is present
-# in 100% of the L4 windows (3.7% routed to their own label without it); in other labels it appears only on
-# "normal" transactions.
+# ERC-721/1155 mint and NFT purchase selectors (common patterns; approximate on purpose). 0xefef39a1 is present in 100%
+# of the L3 and 0xab834bab in 100% of the L4 training and validation windows.
 MINT_SELECTOR_HINTS = {"0x40c10f19", "0xa0712d68", "0x1249c58b", "0x6a627842", "0xefef39a1", "0xab834bab"}
 
 

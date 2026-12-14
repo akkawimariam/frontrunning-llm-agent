@@ -666,15 +666,17 @@ if __name__ == "__main__":
         # confirm all fields always present, including tx_roles
         for f in ["label", "attacker_tx", "victim_tx", "profit_tx", "oracle_tx", "explanation", "tx_roles"]:
             assert f in parsed, f"FAIL: field {f} missing from parsed target"
-        # tx_roles must have exactly one entry per transaction, keyed by 1-based index
-        expected_keys = {str(i + 1) for i in range(len(case["window"]["transactions"]))}
+        # compact tx_roles: one entry per transaction WITH a role, keyed by 1-based index ("normal" is left out)
+        expected_keys = {str(i + 1) for i, t in enumerate(case["window"]["transactions"])
+                         if (t.get("role") or "normal") != "normal"}
         assert set(parsed["tx_roles"].keys()) == expected_keys, (
             f"FAIL: tx_roles keys {set(parsed['tx_roles'].keys())} != expected {expected_keys}"
         )
         # tx_roles values must match the raw transactions' role fields exactly
         for i, tx in enumerate(case["window"]["transactions"]):
-            assert parsed["tx_roles"][str(i + 1)] == tx["role"], (
-                f"FAIL: tx_roles['{i+1}'] = {parsed['tx_roles'][str(i+1)]!r}, "
+            got = parsed["tx_roles"].get(str(i + 1), "normal")
+            assert got == tx["role"], (
+                f"FAIL: tx_roles['{i+1}'] = {got!r}, "
                 f"expected {tx['role']!r}"
             )
         print(f"  tx_roles: {parsed['tx_roles']}")
@@ -718,13 +720,13 @@ if __name__ == "__main__":
     assert len(many_normals_window["transactions"]) == 26, "Test setup sanity check"
 
     # WITHOUT capping: tx_roles should have all 26 entries.
-    uncapped_roles = build_tx_roles(many_normals_window, max_normal_transactions=None)
+    uncapped_roles = build_tx_roles(many_normals_window, max_normal_transactions=None, compact=False)
     assert len(uncapped_roles) == 26, f"FAIL: uncapped should have 26 entries, got {len(uncapped_roles)}"
     print(f"  Uncapped tx_roles entry count: {len(uncapped_roles)} (expected 26)")
 
     # WITH capping (max_normal=5): should have 1 attacker + 5 normal + 1 oracle = 7 entries,
     # and CRITICALLY, must match prompt_format.py's format_window_transactions() numbering exactly.
-    capped_roles = build_tx_roles(many_normals_window, max_normal_transactions=5)
+    capped_roles = build_tx_roles(many_normals_window, max_normal_transactions=5, compact=False)
     assert len(capped_roles) == 7, f"FAIL: capped should have 7 entries, got {len(capped_roles)}"
     print(f"  Capped (max_normal=5) tx_roles: {capped_roles}")
     assert capped_roles["1"] == "attacker", f"FAIL: position 1 should be the attacker, got {capped_roles['1']!r}"
@@ -741,11 +743,11 @@ if __name__ == "__main__":
         many_normals_window, max_normal_transactions=5
     )
     parsed = json.loads(full_json)
-    assert len(parsed["tx_roles"]) == 7, f"FAIL: format_target_with_all_spans's tx_roles should have 7 entries with capping active"
-    assert len(tx_roles_spans) == 7, f"FAIL: tx_roles_spans should have 7 entries with capping active"
+    assert parsed["tx_roles"] == {"1": "attacker", "7": "oracle"}, f"FAIL: unexpected compact tx_roles {parsed['tx_roles']}"
+    assert len(tx_roles_spans) == 2, f"FAIL: tx_roles_spans should have 2 entries with capping active"
     is_valid, _, err = validate_target_json(full_json, expected_n_transactions=7)
     assert is_valid, f"FAIL: capped target JSON failed validation: {err}"
-    print("  PASS: format_target_with_all_spans() correctly produces a 7-entry tx_roles + matching "
+    print("  PASS: format_target_with_all_spans() correctly produces a compact tx_roles (attacker 1, oracle 7) + matching "
           "spans when max_normal_transactions=5 is passed through, and the result validates "
           "correctly against expected_n_transactions=7 (the FILTERED count, not the raw 26).")
 

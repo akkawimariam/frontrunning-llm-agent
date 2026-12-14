@@ -551,7 +551,7 @@ if __name__ == "__main__":
     # masking rule handles it as "not prompt, not explanation" = scored.
     assert "tx_roles" in unmasked_chars, "FAIL: tx_roles key should be unmasked (scored)"
     assert '"1": "attacker"' in unmasked_chars, "FAIL: tx_roles entry for transaction 1 (attacker) should be unmasked"
-    assert '"2": "normal"' in unmasked_chars, "FAIL: tx_roles entry for transaction 2 (normal) should be unmasked"
+    assert '"2": "normal"' not in unmasked_chars, "FAIL: normal transactions are left out of the compact tx_roles"
 
     print("\nAll checks passed:")
     print("  - prompt tokens correctly masked")
