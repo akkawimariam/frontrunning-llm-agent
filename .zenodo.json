@@ -1,0 +1,35 @@
+{
+  "title": "Detecting Front-Running and Related Transaction-Ordering Attacks on Ethereum with Large Language Models: A Retrieval-Augmented Real-Time Agent (code)",
+  "upload_type": "software",
+  "version": "v1.0",
+  "license": "MIT",
+  "access_right": "open",
+  "description": "<p>Code, training windows, data splits, knowledge base, guard rules, review records and stored results of the paper of the same title: mining and validation of five transaction-ordering patterns on Ethereum, a fine-tuned Llama-3.2-3B-Instruct classifier with retrieved knowledge, and the real-time agent around it.</p><p>The code is under the MIT licence, the data under CC BY 4.0 (see DATA_LICENSE.md).</p>",
+  "creators": [
+    {
+      "name": "Akkawi, Mariam",
+      "affiliation": "Lebanese American University",
+      "orcid": "0009-0003-6058-0473"
+    },
+    {
+      "name": "Mershad, Khaleel",
+      "affiliation": "Lebanese American University"
+    }
+  ],
+  "keywords": [
+    "Ethereum",
+    "front-running",
+    "MEV",
+    "NFT",
+    "liquidation",
+    "large language models",
+    "retrieval-augmented generation"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.24691756",
+      "relation": "isSupplementedBy",
+      "resource_type": "dataset"
+    }
+  ]
+}

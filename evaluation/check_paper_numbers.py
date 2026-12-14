@@ -4,7 +4,7 @@ usage: python evaluation/check_paper_numbers.py      exits with an error if a va
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
-import json
+import csv, json
 
 L = lambda n: json.load(open(_paths.STORED_SCORES / n, encoding="utf-8"))
 bad = n = 0
@@ -94,5 +94,12 @@ for s, v in (("replay", (1199, 5.96, 5.78, 9.62, 15.04, 99.3, 5.34, 17789)), ("l
     for k, p, d, pc in zip(("blocks", "decision_mean_s", "decision_median_s", "decision_p95_s", "decision_worst_s", "decided_within_12s", "model_s_per_block", "gpu_mem_peak_mib"), v,
                            (0, 2, 2, 2, 2, 1, 2, 0), (0, 0, 0, 0, 0, 1, 0, 0)):
         chk(f"T7 {s}: {k}", r[k], p, d, bool(pc))
+# review checklist on labelled validation windows (6.5.1) and the final agent's live alarms one by one (6.5.2)
+CK = L("review_checklist_val.json")["real_attacks_true_label"]; share = {k: v.get("mistake", 0) / sum(v.values()) for k, v in CK.items()}
+chk("6.5.1 checklist: attacks called mistakes", sum(v.get("mistake", 0) for v in CK.values()) / sum(sum(v.values()) for v in CK.values()), 4.3, 1, True)
+chk("6.5.1 checklist: highest class (suppression)", share["2"], 17.6, 1, True); assert max(share, key=share.get) == "2"
+AL = list(csv.DictReader(open(_paths.STORED_SCORES / "live_alarms_final_script_verdicts.csv", encoding="utf-8")))
+for v, p in (("mistake", 14), ("consistent", 12)):
+    chk(f"6.5.2 final agent's live alarms: {v}", sum(r["script_verdict"] == v for r in AL), p, 0)
 print(f"\n{n - bad} of {n} values match")
 raise SystemExit(bool(bad))

@@ -17,6 +17,7 @@ For brevity, all eight classes are called attack classes, without implying that 
 | Accuracy, model alone / final agent (evaluation path) / final agent (deployed path) | 91.71 % / 95.57 % / 95.31 % |
 | False alarms on benign windows, same systems | 17.3 % / 4.0 % / 3.8 % |
 | Live run, 1,199 blocks: mean decision time / blocks decided within 12 s | 7.9 s / 94.7 % |
+| Timed replay of the same 1,199 blocks: mean decision time / blocks decided within 12 s | 6.0 s / 99.3 % |
 
 **Citation** (the journal reference will follow on publication)
 
@@ -162,6 +163,7 @@ marked GPU need the base model and the adapter.
 | Guard rules (21 accepted: 8 replay, 13 live) | `agent/rules/` |
 | Candidate rules and texts, their decisions, per-alarm review verdicts | `results/feedback_records/` |
 | Model generations, receipts, scores and per-block timing of the reported runs | `results/` |
+| Superseded records of the original feedback cycles (tier 2, test-based acceptance) | `archive/superseded/`: not used in the paper |
 | Final heuristic weights and analysis reports | `heuristics/results/` |
 | Role resolver | `models/role_resolver/` |
 | LoRA adapter (checkpoint 1,200) | not included; trained with `training/train_qlora.py` from the released windows |

@@ -6,11 +6,13 @@ the fixed auditor (veto = mistake) and otherwise by the fixed review checklist s
 agent/feedback/live_cycle_review.py. Rates are per 1,000 checked windows and are review-estimated: live windows have no labels.
 The windows without an alarm are not judged. Needs the rebuilt windows (evaluation/build_live_cycle_windows.py) and the recorded
 node responses of the cycles; the stored result is results/scores/live_alarm_rates.json.
-usage: python evaluation/live_alarm_rates.py [--raw <jsonl>]   -> work/results/live_alarm_rates.json"""
+Also writes one row per alarm that the final agent (21 rules) publishes: live_alarms_final_script_verdicts.csv. Its verdicts are
+the output of the auditor and the checklist script, not of a manual review.
+usage: python evaluation/live_alarm_rates.py [--raw <jsonl>]   -> work/results/live_alarm_rates.json + the CSV"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
-import argparse, json, gzip, collections, os
+import argparse, csv, json, gzip, collections, os
 os.environ.setdefault("GUARD_RULES", str(_paths.GUARD_RULES_FINAL))
 import guard_rules as guard, log_tool
 import auditor as J
@@ -53,6 +55,7 @@ assert set(PRED) == {w["window_id"] for w in W}, "the model outputs do not cover
 out = {"source": _pl.Path(a.raw).name, "rule_set_file": "agent/rules/guard_rules.json", "per_cycle": {}, "pooled": {},
        "agreement_with_recorded_live_label": {}}
 tot = {n: collections.Counter() for n in RULESETS}; tot_windows = 0; agree = collections.Counter()
+FINAL = f"{len(FIN)} rules (final)"; alarms = []
 for k in range(1, 7):
     rec = receipts(k); guard._REC = rec
     n = json.load(open(LV / f"lv{k}_summary.json"))["windows_checked"]; tot_windows += n
@@ -72,8 +75,13 @@ for k in range(1, 7):
             new = guard.apply(sw, lab, rules)[0] if rules else lab
             if new == "benign":
                 continue
-            av, _ = J.judge(w, new)
-            v = "mistake" if av == "veto" else review(w, new, rr.resolve(w, new, receipts=rec), rec)[0]
+            av, areason = J.judge(w, new)
+            roles = rr.resolve(w, new, receipts=rec)
+            v, vreason = ("mistake", "") if av == "veto" else review(w, new, roles, rec)[:2]
+            if name == FINAL:
+                alarms.append({"window_id": w["window_id"], "live_cycle": k, "class": f"L{new}",
+                               **{r: roles.get(r) or "" for r in ("attacker_tx", "victim_tx", "profit_tx", "oracle_tx")},
+                               "auditor": av, "auditor_reason": areason, "script_verdict": v, "script_reason": vreason or f"auditor: {areason}"})
             C[name]["published"] += 1; C[name][v] += 1; C[name][f"L{new}_published"] += 1
     out["per_cycle"][k] = {"windows": n, "windows_scored": sum(1 for x in W if x["live_cycle"] == k), "raw_alarms": raw_alarms,
                            "log_tool": dict(lt),
@@ -89,4 +97,6 @@ out["raw_alarms_total"] = sum(v["raw_alarms"] for v in out["per_cycle"].values()
 out["agreement_with_recorded_live_label"] = {"same_label": agree["same"], "n": agree["n"],
                                              "transitions": {k: v for k, v in sorted(agree.items(), key=lambda kv: -kv[1]) if "->" in k}}
 json.dump(out, open(a.out, "w"), indent=1)
+with open(_pl.Path(a.out).with_name("live_alarms_final_script_verdicts.csv"), "w", newline="", encoding="utf-8") as f:
+    wr = csv.DictWriter(f, fieldnames=list(alarms[0])); wr.writeheader(); wr.writerows(alarms)
 print(json.dumps(out["pooled"], indent=1)); print("raw alarms", out["raw_alarms_total"], "agreement", agree["same"], "/", agree["n"])

@@ -55,7 +55,7 @@ These are the questions `review_checklist.review` answers. The role resolver nam
 `replay_cycle_review.py <k>` runs the auditor on every published alarm of cycle *k*. Vetoed alarms are confirmed
 mistakes. Alarms with `pass` or `abstain` form the review list. The file `cycle<k>_review.jsonl` stores the
 auditor result only. The outcome of the review of that list is summarised, per class and pattern, in the
-`source_mistakes` text of the candidate rules (`cand_cycle<k>.json`) and in `rule_decisions.jsonl`. No per-alarm
+`source_mistakes` text of the candidate rules (`cand_cycle<k>.json`) and in `archive/superseded/feedback_replay_tier2/rule_decisions.jsonl`. No per-alarm
 review verdict is stored for the replay cycles. The replay cycles (4-5 Oct 2026) ran before `review_checklist.py`
 was written (9 Oct 2026), so no checklist-script verdicts were recorded for them.
 
@@ -64,7 +64,8 @@ was written (9 Oct 2026), so no checklist-script verdicts were recorded for them
 `live_cycle_review.py <k>` runs at the end of live cycle *k*. For every published
 alarm it runs the auditor, and for alarms the auditor does not veto it runs `review_checklist.review`. It names the
 transactions with the role resolver and uses the receipts recorded during the run. The per-alarm result is
-written to `lv<k>_review.jsonl`, and the per-cycle counts are written to `lv<k>_summary.json` and `lv_metrics.jsonl`.
+written to `lv<k>_review.jsonl`, and the per-cycle counts are written to `lv<k>_summary.json` and `lv_metrics.jsonl`
+(the counts of the original cycles are in `archive/superseded/feedback_live_tier2/`).
 
 ### Live alarm rates of the final agent (Section 6.5.2)
 
@@ -72,25 +73,29 @@ The live rates in the paper come from `evaluation/live_alarm_rates.py`. The 6,09
 rebuilt and classified again with the deployed agent (tier 3, 6 rule texts), which raises 1,126 alarms before the guard rules.
 Every alarm that stays published under a rule set (none, the 8 replay rules, all 21 rules) is judged by the auditor, where a veto is
 a mistake, and otherwise by `review_checklist.py`. Without guard rules, 1,114 of the 1,126 alarms are mistakes and 12 are consistent
-with their class. These verdicts are the output of the two scripts; the alarms of this relabelled run were not reviewed by hand.
-Aggregated result: `results/scores/live_alarm_rates.json`.
+with their class. These verdicts are the output of the two scripts; no manual per-alarm verdicts are stored for this run.
+Aggregated result: `results/scores/live_alarm_rates.json`. The 26 alarms that the final agent publishes (12 consistent, 14 mistakes)
+are listed one by one, with the named transactions and the reason, in `results/scores/live_alarms_final_script_verdicts.csv`.
 
 ### Decisions on rules and texts
 
 The decisions that define the final agent were made on training and validation data for all candidates of all cycles
 (`agent/feedback/decide_rules.py`, `agent/feedback/gate_rule_texts.py`; results in
 `results/feedback_records/rule_decisions_validation.json` and `results/gate/gate_decisions.json`). They replace the decisions taken
-while the cycles ran, whose notes (`rule_decisions.jsonl`, `cycle<k>_summary.json`) also contain test-set scores.
+while the cycles ran, whose notes (`rule_decisions.jsonl`, `cycle<k>_summary.json`, now in `archive/superseded/`) also contain
+test-set scores.
 
 ### Check of the checklist on labelled windows
 
-`evaluation/validate_review_checklist.py <val|test>` judges labelled attacks under their true label and counts how many the
-checklist calls mistakes (`results/scores/review_checklist_{val,test}.json`):
+`evaluation/validate_review_checklist.py val` judges labelled attacks under their true label and counts how many the
+checklist calls mistakes (`results/scores/review_checklist_val.json`):
 
 | Split | Attacks called mistakes | Highest class |
 |---|---|---|
 | Validation | 82 of 1,918 (4.3 %) | suppression, 17.6 % |
-| Test | 88 of 1,909 (4.6 %) | suppression, 10.5 % |
+
+The validation windows were checked in December 2026, after the cycles; the checklist itself was not changed. The check made before
+the first live cycle used the test windows and is archived (`archive/superseded/checklist_test_windows/`).
 
 ## Data dictionary
 
