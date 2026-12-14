@@ -10,7 +10,7 @@ Outputs of the reported runs. All scores can be recomputed from them on the CPU 
 | Table 8, Figs. 14 and 16 | `scores/agent_scores_{test,val}.json` | `evaluation/agent_scores.py` |
 | Table 9, Fig. 19 | `frace/`, `scores/frace_results.json` | `evaluation/baselines/make_frace_results.py` |
 | Figs. 17 and 18, router coverage | `scores/ablation_knowledge.json` | `evaluation/ablation_knowledge.py` |
-| Section 6.5.2, live alarm rates | `scores/live_alarm_rates.json`; the 26 alarms of the final agent one by one: `scores/live_alarms_final_script_verdicts.csv` (verdicts of the auditor and the checklist script) | `evaluation/live_alarm_rates.py` |
+| Section 6.5.2, live alarm rates | `scores/live_alarm_rates.json`; the 26 alarms of the final agent one by one: `scores/live_alarms_final_script_verdicts.csv` (verdicts of the auditor and the checklist script); `scores/live_alarms_final_review_ai_draft.csv`: draft review of the same alarms prepared by an AI assistant, **not yet checked by the author** and not used in the paper | `evaluation/live_alarm_rates.py` |
 | Section 6.5.2, without shared-transaction windows | `scores/robustness.json` | `evaluation/robustness.py` |
 | Review checklist on labelled validation windows | `scores/review_checklist_val.json` | `evaluation/validate_review_checklist.py` |
 | Tables S7 and S8 | `feedback_records/rule_decisions_validation.json`, `gate/gate_decisions.json` | `agent/feedback/decide_rules.py`, `gate_rule_texts.py` |
