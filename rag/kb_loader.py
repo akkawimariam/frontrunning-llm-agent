@@ -1,22 +1,11 @@
-"""v18 RAG content: the richer knowledge base from 8- frontrunning_rag/rag_v1/
-knowledge_base/, parsed into per-label dicts. This REPLACES v17's thin
-HEURISTICS/LABEL_GLOSSARY (raft_prompt.py) for the next retrain -- it is a
-separate module so the currently-running v17 tier ablation (tier0/1/2/3,
-still mid-flight) keeps using its original content untouched.
+"""Knowledge-base loader: parses the Markdown files in rag/knowledge_base/ into per-label dicts.
 
-Sources (all marked FINAL/validated in the v1 KB):
-  label_definitions.md      -- rich per-label definitions + hard gates
-  heuristic_definitions.md  -- precise per-label signal definitions
-  disambiguation_rules.md   -- explicit tie-break rules for confusable pairs
+  label_definitions.md      per-label definitions and hard gates
+  heuristic_definitions.md  per-label signal definitions
+  disambiguation_rules.md   tie-break rules for confusable label pairs
+  Monte Carlo weights and mutual-information files (attached at tiers 2 and 3)
 
-Why: v17's tier1 per-label F1 showed L0=0.26, L1=0.69 as the two dominant
-gaps -- and the correction we worked through matters here: v17's test
-windows ALL contain their full role set (gold_guided/manual_fallback fill
-in the ~50% the honest builder misses), so this is NOT a containment
-problem for the offline number, it's the model failing to apply the right
-rule even with the evidence in front of it. Rules 1 and 4 below target
-exactly these two failures.
-"""
+Training, evaluation and live detection all read the knowledge through this module, so they see identical text."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -46,9 +35,7 @@ def _load(name):
     return (KB_DIR / name).read_text(encoding="utf-8")
 
 
-# ---- Category 1 + 2, merged: richer per-label content replacing v17's
-# one-paragraph HEURISTICS dict. Same dict shape (keyed by label string) so
-# it drops into raft_prompt.build_context()'s existing lookup unchanged. ----
+# ---- Categories 1 and 2, merged: label definitions and heuristic definitions, keyed by the label string. ----
 _label_defs = _split_by_label(_load("label_definitions.md"))
 _heuristic_defs = _split_by_label(_load("heuristic_definitions.md"))
 
@@ -61,22 +48,14 @@ for lab in set(_label_defs) | set(_heuristic_defs):
         parts.append("Scored signals:\n" + _heuristic_defs[lab])
     HEURISTICS_V18[lab] = "\n\n".join(parts)
 
-# ---- Category 3 + 4: Monte Carlo weights and MI relationships (2026-09-21).
-# Previously authored (validated 21 Jul 2026) but never wired into ANY code
-# path, offline or live -- these two dicts fix that. Same load pattern as
-# HEURISTICS_V18 above, so training and live retrieval read the identical
-# text. Deliberately kept SEPARATE from HEURISTICS_V18 (not merged in) so
-# the tier system can gate them independently -- see build_context() in
-# raft_prompt.py, which now attaches these at tier 2 (weights) and tier 3
-# (MI) rather than the default tier, matching the original design intent
-# these files' own headers already stated ("Applies to: Tier 2 and Tier 3").
+# ---- Categories 3 and 4: Monte Carlo weights and MI relationships, loaded the same way as HEURISTICS_V18.
+# Kept separate from HEURISTICS_V18 so that the tiers can gate them independently: build_context_from_candidates()
+# in prompt_builder.py attaches the weights from tier 2 and the MI findings at tier 3.
 WEIGHTS_V18 = _split_by_label(_load("heuristic_weights.md"))
 MI_V18 = _split_by_label(_load("mi_relationships.md"))
 
-# ---- Category 6: disambiguation rules, keyed by the label-set they resolve.
-# Unlike a single-label lookup, these fire when the RETRIEVED NEIGHBOURS'
-# labels intersect a confusable set -- e.g. if any neighbour is labelled 0
-# or 1, show the L0-vs-L1 profit-leg rule (v17's #1 and #2 measured gaps). ---
+# ---- Category 6: disambiguation rules, keyed by the label set they resolve. A rule is attached when the
+# candidate labels of a window intersect its label set, e.g. the L0-vs-L1 profit-leg rule for candidate 0 or 1. ----
 DISAMBIGUATION_RULES_V18 = {
     frozenset({"0", "1"}): (
         "Rule (0 vs 1): Insertion (L1) requires a genuine THIRD profit leg "
@@ -302,9 +281,8 @@ def disambiguation_for(labels_seen: set) -> list:
 
 
 if __name__ == "__main__":
-    # Quick self-check: every label 0-7 + benign has enriched content, and
-    # the disambiguation lookup fires on the pairs we actually measured as
-    # weak in v17 (L0, L1).
+    # Quick self-check: every label 0-7 and benign has content, and the disambiguation lookup fires on the
+    # pairs 0/1 and others.
     for lab in [str(i) for i in range(8)] + ["benign"]:
         assert lab in HEURISTICS_V18, f"missing HEURISTICS_V18[{lab}]"
         print(f"L{lab}: {len(HEURISTICS_V18[lab])} chars")

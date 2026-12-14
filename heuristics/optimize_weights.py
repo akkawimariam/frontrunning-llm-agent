@@ -1,58 +1,27 @@
-"""
-PHASE 2 — COMPLETE PIPELINE (single script)
-==============================================
-Runs the ENTIRE Phase 2 process end to end, once, in this order:
+"""Phase 2: complete weight-optimization pipeline, in this order:
 
-  0. Load dataset, build cross-label cache, load/build base weights
-     (same as the earlier phase2_driver.py -- folded in here so you only
-     run ONE script).
-  1. penalty_lambda sweep (mandatory per design review) -- reduced budget,
-     picks the best lambda by held-out val macro_f1.
-  2. Ablation: uniform vs. Phase-1-frequency vs. joint-MC-optimized, on
-     the same val split.
-  3. Stratified k-fold cross-validation (reduced budget) -- checks
-     macro_f1 std < 0.02 across folds.
-  4. Multi-seed robustness (FULL budget, 5 seeds) -- checks macro_f1 std
-     < 0.01 across seeds.
-  5. Final validated search (FULL budget, trains on train+val with the
-     winning lambda), followed by robustness-aware local refinement.
-     Refinement may adopt a neighbor only when all nominal F1 floors and
-     rank stability are preserved and sampled +/-5% robustness improves.
-  6. Independent perturbation robustness audit on the resulting weights
-     -- checks >=90% of trials stay within +/-0.01 F1 at +/-5%.
+  0. Load the dataset, build the cross-label cache, load the Phase 1 weights.
+  1. penalty_lambda sweep at a reduced budget; picks the best lambda by held-out validation macro_f1.
+  2. Ablation: uniform vs. Phase-1-frequency vs. joint-optimized weights on the same validation split.
+  3. Stratified k-fold cross-validation (reduced budget): macro_f1 std < 0.02 across folds.
+  4. Multi-seed robustness (FULL budget, 5 seeds): macro_f1 std < 0.01 across seeds.
+  5. Final search (FULL budget, trained on train+val with the best lambda), followed by robustness-aware local
+     refinement. Refinement may adopt a neighbor only when all nominal F1 floors and the rank stability are preserved and
+     the sampled +/-5% robustness improves.
+  6. Independent perturbation robustness audit of the resulting weights: >=90% of trials stay within +/-0.01 F1 at
+     +/-5%.
 
-Produces ONE consolidated JSON report (phase2_full_report.json) with
-every stage's results, pass/fail against the go/no-go floors, and the
-final weights -- everything needed to state, with evidence, whether the
-result is validated/near-optimal or what specifically fell short.
+Writes ONE JSON report (phase2_full_report.json) with every stage's results, pass/fail against the acceptance criteria, and
+the final weights.
 
-COMPUTE BUDGET NOTE: stages 1-3 run at REDUCED search budget
-(per_label_cap=500, n_restarts=2, max_iterations=15,
-samples_per_iteration=800) since they are config-selection/robustness-
-CHECKING steps, not the source of final weights -- this keeps the sweep
-and CV tractable. Stages 4-5 run at FULL budget (per_label_cap=1000,
-n_restarts=5, max_iterations=30, samples_per_iteration=2000) since these
-determine (4) whether the chosen config is stable and (5) the actual
-reported weights. Expect this to take considerably longer than the
-earlier ~4.6 hour single-run estimate -- realistically this is a
-multi-hour-to-overnight run; checkpointing is enabled on every
-search-based stage so an interruption never costs more than the current
-stage's progress.
+Budget: stages 1-3 use a REDUCED search budget (per_label_cap=500, n_restarts=2, max_iterations=15,
+samples_per_iteration=800), as they only select and check the configuration. Stages 4-5 use the FULL budget
+(per_label_cap=1000, n_restarts=5, max_iterations=30, samples_per_iteration=2000). Expect several hours.
 
-USAGE
------
-1. Paths below default to the thesis folder layout (dataset + Phase 1 weights
-   + unified_heuristic_checker in `5- Emperical frequency analysis`).
-2. Make sure phase2_core.py, phase2_mc_optimizer.py, and phase2_validation.py
-   are alongside this script.
-3. Run: py phase2_fullpipeline.py
-4. This will take a long time. It is safe to let it run unattended --
-   every search-based stage checkpoints to disk after every iteration.
-   If interrupted, the LAST COMPLETED STAGE's results are still saved in
-   phase2_full_report.json (written incrementally, see below) -- you will
-   need to re-run from the top, but you won't lose visibility into what
-   had already completed.
-"""
+usage: python heuristics/optimize_weights.py
+
+Every search-based stage writes a checkpoint after every iteration. After an interruption, the results of the LAST COMPLETED
+STAGE are in phase2_full_report.json; the run itself restarts from the beginning."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -113,7 +82,7 @@ def load_dataset(path):
 
 
 def build_base_weights(cache, checker, phase1_weights_path):
-    """Same logic as the earlier phase2_driver.py -- unchanged."""
+    """Load the dataset, build the cross-label cache and load the Phase 1 weights."""
     base_weights = {}
     if os.path.exists(phase1_weights_path):
         with open(phase1_weights_path, 'r', encoding='utf-8') as f:
@@ -194,7 +163,7 @@ def main():
     if cache.build_stats['errors']:
         print(f"\n{'!'*80}")
         print(f"STOP: checker raised exceptions during cache build: {cache.build_stats['errors']}")
-        print(f"This should be EMPTY on the patched checker. Do not proceed until diagnosed.")
+        print(f"This should be EMPTY. Do not proceed until diagnosed.")
         print(f"{'!'*80}")
         return
 

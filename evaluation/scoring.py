@@ -2,7 +2,7 @@
 
 Stored model generations (results/model_outputs) -> log tool (L6/L7) -> guard rules -> final label, with the role
 transactions named by the role resolver or by the model. Used by agent_scores.py, evidence_metrics.py,
-deployed_path_scores.py, robustness.py and frace_mcnemar.py. An unparseable answer counts as wrong and as no alarm.
+deployed_path_scores.py, robustness.py and other scoring scripts. An unparseable answer counts as wrong and as no alarm.
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

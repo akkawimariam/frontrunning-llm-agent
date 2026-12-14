@@ -1,45 +1,19 @@
-"""
-PHASE 2 CORE — CROSS-LABEL CACHE + TRI-STATE SCORING
-======================================================
-Implements the two foundational pieces every other Phase 2 module (MC
-optimizer, objective function, validation harness) is built on top of:
+"""Phase 2 core: cross-label cache and tri-state scoring. Used by all other Phase 2 modules.
 
-  1. build_cross_label_cache()  — the precompute-and-cache architecture
-     locked in during design: runs UnifiedHeuristicChecker.analyze() for
-     every entry against ALL 8 labels ONCE, so the MC search loop never
-     re-invokes the checker -- it only does cheap array lookups + dot
-     products against this cache.
+  1. build_cross_label_cache(): runs UnifiedHeuristicChecker.analyze() for every entry against ALL 8 labels ONCE, so
+     that the weight search never calls the checker again; it only reads this cache.
 
-  2. score_entry() / score_batch() — the tri-state-aware confidence score
-     formula locked in during design: per-entry denominator (only heuristics
-     applicable -- i.e. not None -- for THIS entry under THIS label's
-     question set), never a global constant. This is the fix for the old
-     pipeline's `max_score = sum(weights.values())` bug, which implicitly
-     assumed every heuristic was always applicable.
+  2. Scoring functions: the tri-state confidence score uses a per-entry denominator (only the heuristics applicable,
+     i.e. not None, for THIS entry under THIS label), never a global constant.
 
-REQUIRES the patched unified_heuristic_checker.py (with UnifiedHeuristicChecker._num()
-coercing string-typed numeric fields -- see label5_typeerror_isolation.py
-and the resulting fix). This module does NOT re-guard against that bug;
-it assumes the checker itself is now safe to call cross-label.
+Design decisions:
 
-DESIGN DECISIONS ENCODED HERE (do not alter without re-deriving):
+  - The temporal_persistence heuristic of label 2 (suppression) needs an `all_entries` comparison pool. For an entry
+    of ANY true label, this pool is ALWAYS label 2's own population: the heuristic asks whether the entry looks
+    embedded among genuine suppression attacks, which only makes sense against label 2's entries.
 
-  - Label 2 (suppression)'s temporal_persistence heuristic needs an
-    `all_entries` comparison pool. When asking "what would label 2 say
-    about entry X" for X of ANY true label, `all_entries` is ALWAYS
-    label 2's own real population -- never X's own label's population,
-    and never empty. The question temporal_persistence answers is "does
-    X look temporally/structurally embedded among genuine suppression
-    attacks", which only makes sense against label 2's real entries
-    regardless of what X actually is. This was not explicit in the
-    checker's own code/docstring and is a Phase-2-specific interpretation
-    decision, recorded here for auditability.
-
-  - Cache keys are (entry_index, label) -> overlay_heuristics dict, where
-    entry_index is the position of the entry in a single canonical,
-    ordered list built once at cache-build time (see build_cross_label_cache).
-    Every label's real detection heuristics live in this one scored cache.
-"""
+  - Cache keys are (entry_index, label) -> overlay_heuristics dict, where entry_index is the position of the entry in
+    a single ordered list built once (see build_cross_label_cache)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -94,24 +68,12 @@ class CrossLabelCache:
 
 def build_cross_label_cache(entries: List[dict], checker, verbose: bool = True,
                              progress_every: int = 25000) -> CrossLabelCache:
-    """
-    One-time precompute: for every entry, run checker.analyze() against
-    ALL 8 labels and cache the overlay_heuristics result. This is the
-    architecture decision locked in during design -- the MC search loop
-    must NEVER call the checker directly; it only reads from this cache.
+    """One-time precompute: for every entry, run checker.analyze() against ALL 8 labels and cache the overlay_heuristics
+    result. The weight search must NEVER call the checker directly; it only reads from this cache. Building the cache
+    takes a few minutes for the full dataset.
 
-    Cost: measured at ~6.9 µs/entry-label-pair scoring cost AFTER this
-    cache exists (see phase2_diagnostic.py results); the cache-build
-    itself is the one-time ~0.09-0.11 ms/analyze()-call cost, extrapolated
-    to ~3.2 minutes for the full 212,944-entry dataset in the validated
-    diagnostic run. Both costs are paid once here, not per MC iteration.
-
-    Label 2 (suppression) special case: its analyze_label_2 needs
-    `all_entries` for temporal_persistence. Per the design decision
-    recorded in this module's docstring, this is ALWAYS label 2's own
-    real entries, regardless of which label's entry is currently being
-    scored -- computed once up front, reused for every call.
-    """
+    Label 2 (suppression): analyze_label_2 needs `all_entries` for temporal_persistence. This is ALWAYS label 2's own
+    entries, whichever entry is being scored (see the module docstring)."""
     t0 = time.perf_counter()
     tracemalloc.start()
 
@@ -154,20 +116,14 @@ def build_cross_label_cache(entries: List[dict], checker, verbose: bool = True,
     }
 
     if errors:
-        # This should be empty on the patched checker. If it's not, STOP --
-        # per the project's own "diagnose before fixing" rule, a non-empty
-        # errors dict here means there is ANOTHER latent bug of the same
-        # class as the label-5 TypeError, on a DIFFERENT label pairing than
-        # the one already found and fixed. Silently caching {} for those
-        # entries (as this function still does, to avoid crashing the whole
-        # build) would corrupt scoring for them exactly the way the
-        # original bug did before it was caught -- do not proceed to MC
-        # search with a non-empty errors dict without diagnosing it first.
+        # This should be empty. A non-empty errors dict means that the checker failed on some entry/label pair; {} is
+        # cached for those entries so that the build can finish, which would distort their scores. Do not start the
+        # weight search before the cause is found.
         print(f"  WARNING: {sum(errors.values())} checker exceptions during cache build: {errors}")
-        print(f"  This should be EMPTY on the patched checker (see label5_typeerror_isolation.py).")
-        print(f"  A non-empty result here indicates a NEW, different bug -- diagnose before using")
+        print(f"  This should be EMPTY.")
+        print(f"  A non-empty result here indicates a bug in a heuristic -- diagnose before using")
         print(f"  this cache for MC search; affected entries currently cache as empty overlay dicts,")
-        print(f"  which would silently zero out their score exactly like the original label-5 bug did.")
+        print(f"  which would silently zero out their score.")
 
     if verbose:
         print(f"Cache build complete: {build_stats['n_entries']:,} entries x {len(ALL_LABELS)} labels "
@@ -178,27 +134,18 @@ def build_cross_label_cache(entries: List[dict], checker, verbose: bool = True,
 
 
 # =============================================================================
-# TRI-STATE-AWARE SCORING (locked design formula)
+# TRI-STATE-AWARE SCORING
 # =============================================================================
 
 def score_entry(overlay: dict, weights: Dict[str, float]) -> float:
-    """
-    score(e, L) = [sum of w_L[h] for h in overlay where overlay[h] is True]
+    """score(e, L) = [sum of w_L[h] for h in overlay where overlay[h] is True]
                   -----------------------------------------------------------
                   [sum of w_L[h] for h in overlay where overlay[h] is NOT None]
 
-    Per-entry denominator -- only heuristics that were actually applicable
-    (non-None) for THIS entry under THIS label's question set. This is the
-    fix for the old pipeline's calculate_confidence_score(), which used a
-    single global max_score = sum(weights.values()) and could not
-    distinguish "heuristic doesn't apply here" from "heuristic applies and
-    is false" -- exactly the conflation the project's tri-state design
-    principle (Phase 1) forbids.
+    Per-entry denominator: only the heuristics applicable (non-None) for THIS entry under THIS label. A global
+    denominator could not distinguish "does not apply here" from "applies and is false".
 
-    If every heuristic in `overlay` is None (entirely N/A for this entry
-    under this label), or `overlay` is empty, returns 0.0 -- there is no
-    applicable scored signal for this label.
-    """
+    If every heuristic in `overlay` is None, or `overlay` is empty, returns 0.0 (no applicable signal for this label)."""
     numerator = 0.0
     denominator = 0.0
     for h, val in overlay.items():

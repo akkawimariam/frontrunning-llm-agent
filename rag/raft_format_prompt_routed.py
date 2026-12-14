@@ -1,26 +1,15 @@
-"""Factory that adapts raft_prompt.format_prompt_routed to the collator's
-`format_prompt_fn(window, max_normal_transactions=, max_normal_attack=,
-max_normal_benign=)` signature -- the routed-RAG counterpart of
-raft_format_prompt.make_raft_format_prompt.
+"""Factory that adapts prompt_builder.format_prompt_routed to the collator's
+`format_prompt_fn(window, max_normal_transactions=, max_normal_attack=, max_normal_benign=)` signature.
 
-No neighbour search: format_prompt_routed derives its context straight from
-window["transactions"] via content_router.route(), so this factory needs no
-embedding index. It DOES optionally take store_path -- a path to a TRAIN
-windows JSON file -- for tier3 worked examples (reinstated 2026-09-22,
-picked by the routed candidate label(s) instead of similarity search; see
-raft_prompt.pick_worked_examples). Per-row tier comes from
-window["raft_tier"] (set by build_raft_dataset_v2.py: a genuine mix of
-0/1/2/3 for TRAIN, tier 3 default for VAL/TEST). `tier_override` forces a
-fixed tier for every row -- this is what the bare/tier1/tier2/tier3 ablation
-study passes at eval time.
+format_prompt_routed derives its context from window["transactions"] via router.route(), so no embedding index is
+needed. store_path (optional) is a TRAIN windows JSON file for the tier-3 worked examples, picked by the routed
+candidate label(s); see prompt_builder.pick_worked_examples. The tier of each row comes from window["raft_tier"]
+(a mix of 0/1/2/3 for TRAIN, tier 3 for VAL/TEST). `tier_override` forces a fixed tier for every row, as in the
+tier ablation.
 
-Wiring in full_scale_train.py (mirrors the --raft-store branch):
+Used by training/qlora_trainer.py when --raft-routed is set:
 
-    if args.raft_routed:
-        from raft_format_prompt_routed import make_raft_format_prompt_routed
-        format_prompt_role_stripped = make_raft_format_prompt_routed(
-            store_path=args.raft_routed_store)
-"""
+    format_prompt_role_stripped = make_raft_format_prompt_routed(store_path=args.raft_routed_store)"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -65,7 +54,7 @@ def make_raft_format_prompt_routed(tier_override=None, store_path=None):
 
 def make_corrupted_format_prompt_routed(tier=3, confusable_map=None, store_path=None):
     """Routed-system counterpart of raft_format_prompt.make_corrupted_format_prompt
-    -- for the causal-dependency eval condition. Renders the routed context
+    for the evaluation's wrong-class condition. Renders the routed context
     block (heuristics/weights/MI, and a worked example when store_path is
     given) for the true label's CONFUSABLE label instead of route()'s actual
     output, at a fixed tier (default 3, the richest condition)."""

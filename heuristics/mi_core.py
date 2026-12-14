@@ -1,55 +1,17 @@
-"""
-PHASE 3 CORE — TRI-STATE-AWARE MUTUAL INFORMATION PRIMITIVES
-=================================================================
-Unified 8-Label Frontrunning Detection Framework
+"""Phase 3 core: tri-state-aware mutual information (MI) primitives.
 
-Adapts the old 3-label MI_implmentation.py's statistical machinery
-(mutual_info_score, phi coefficient, chi-squared independence test) to
-this project's actual design conventions, established in Phase 1/2 and
-NOT re-derived here -- see project_decision_log_and_onboarding.txt and
-phase2_mechanism_and_results_summary.txt for the full reasoning this
-module inherits without re-litigating:
+  - TRI-STATE (True/False/None): a heuristic value may be None (structurally inapplicable). None is NEVER coerced to
+    0/False in any MI/phi/chi2 computation. Exclusion is pairwise: for heuristics A and B, only entries where BOTH are
+    non-None contribute to MI(A,B); an entry where A is None still contributes to pairs among other heuristics.
 
-  - TRI-STATE (True/False/None): every heuristic value may be None
-    (structurally inapplicable). None is NEVER coerced to 0/False for
-    any MI/phi/chi2 computation -- this is the single most important
-    correction versus the old implementation, which built its binary
-    matrix via `heuristics.get(h, False)`, silently collapsing N/A into
-    a negative result. Here, None entries are excluded from the PAIR's
-    own computation (pairwise exclusion, not listwise across the whole
-    matrix) -- i.e. for heuristics A and B, only entries where BOTH A
-    and B are non-None contribute to MI(A,B); an entry where A is None
-    contributes to no pair involving A, but still contributes to pairs
-    among OTHER heuristics that are non-None for it.
+  - All values are read from the CrossLabelCache of weights_core.py via cache.get_overlay(idx, label); the checker is
+    never called again.
 
-  - UNIFIED SCORED HEURISTICS: every label's real detector checks are in
-    overlay_heuristics and feed the same MI computation. This module
-    reads directly from a CrossLabelCache (phase2_core.py)
-    via cache.get_overlay(idx, label) -- never re-invokes the checker,
-    exactly like Phase 2's MC search never re-invokes it either.
+  - Co-occurrence is reported with every MI value, because a class imbalance can produce a high normalized MI from a
+    negligible co-occurrence. The co-occurrence floor of mi_criteria.py is applied at computation time.
 
-  - Reuses the EXACT SAME cache Phase 2 already built (or an equivalent
-    one built the same way) rather than recomputing heuristics from
-    scratch -- Phase 3 is not a second, independent pipeline; it is a
-    second analysis over the same precomputed tri-state data Phase 2
-    already validated and cached.
-
-  - Co-occurrence is reported alongside every MI value, always -- never
-    optional -- because the old implementation's own results file had
-    to catch and manually explain multiple imbalance-artifact MI values
-    after the fact (e.g. gas_price_higher scoring MI=1.000 vs
-    suppression from ~0.000005 co-occurrence). This module enforces the
-    PRE-REGISTERED co-occurrence floor (see phase3_criteria.py) at
-    computation time, not as a post-hoc caveat.
-
-DOES NOT decide which labels get which analysis, what the co-occurrence
-floor number is, or how results get assembled into per-label reports --
-those decisions live in phase3_criteria.py (fixed floors/thresholds) and
-phase3_analysis.py (per-label orchestration), respectively. This module
-is deliberately just the low-level statistical primitives, kept generic
-and reusable, mirroring how phase2_core.py stayed separate from
-phase2_mc_optimizer.py's search logic.
-"""
+This module contains only the statistical primitives. The thresholds are in mi_criteria.py and the per-label analysis is in
+mi_analysis.py."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -73,30 +35,16 @@ def extract_pair_values(
     values_a: List[Optional[bool]],
     values_b: List[Optional[bool]],
 ) -> Tuple[np.ndarray, np.ndarray, int, int]:
-    """
-    Given two parallel lists of tri-state values (True/False/None) for the
-    SAME set of entries, returns the two boolean arrays restricted to
-    entries where BOTH are non-None, plus the count of entries excluded
-    on each side (for transparency/reporting -- how much of the
-    population this specific pair's statistic is actually based on).
+    """Given two parallel lists of tri-state values (True/False/None) for the SAME entries, returns the two arrays restricted
+    to the entries where BOTH are non-None, and the number of entries excluded on each side.
 
-    This pairwise-exclusion convention (as opposed to excluding an entry
-    from the ENTIRE matrix if any single heuristic is None for it) is a
-    deliberate choice: a heuristic that is N/A under a different label's
-    question set should not silently zero out every OTHER heuristic's
-    pairwise statistics for that same entry -- each pair is evaluated on
-    its own applicable population, exactly mirroring Phase 1's
-    corrected_frequency_percent convention (excluded from THAT
-    heuristic's own denominator, not from the whole entry).
+    Exclusion is pairwise, not per entry: a heuristic that is N/A under one label does not remove the entry from the
+    statistics of all OTHER pairs. This matches the corrected_frequency_percent of Phase 1.
 
     Returns: (arr_a, arr_b, n_excluded_a_none, n_excluded_b_none)
-      arr_a, arr_b -- int arrays (0/1) of equal length, only over the
-        jointly-applicable subset.
-      n_excluded_a_none -- count of entries where A was None (regardless
-        of B).
-      n_excluded_b_none -- count of entries where B was None (regardless
-        of A).
-    """
+      arr_a, arr_b -- int arrays (0/1) of equal length, over the jointly applicable subset.
+      n_excluded_a_none -- count of entries where A was None (regardless of B).
+      n_excluded_b_none -- count of entries where B was None (regardless of A)."""
     n = len(values_a)
     assert n == len(values_b), "Pair value lists must be the same length"
 
@@ -133,21 +81,10 @@ def extract_single_values(values: List[Optional[bool]]) -> Tuple[np.ndarray, int
 # =============================================================================
 
 def normalized_mutual_info(x: np.ndarray, y: np.ndarray) -> float:
-    """
-    Normalized Mutual Information between two binary (0/1) arrays,
-    already restricted to their jointly-applicable (non-None) subset by
-    the caller -- this function itself has no tri-state awareness, it
-    operates on plain binary arrays; extract_pair_values / 
-    extract_single_values are what enforce the tri-state exclusion
-    BEFORE this is ever called. Kept identical in formula to the old
-    implementation's calculate_mutual_info (MI / min(H(X), H(Y))) --
-    the formula itself was never the problem; what was fed into it was.
+    """Normalized Mutual Information between two binary (0/1) arrays, MI / min(H(X), H(Y)). The caller has already restricted
+    them to their jointly applicable (non-None) subset via extract_pair_values / extract_single_values.
 
-    Returns 0.0 if either array is empty (nothing applicable) or has
-    zero entropy (constant array) -- covers saturated detector heuristics
-    explicitly rather
-    than raising or silently returning a misleading nonzero value.
-    """
+    Returns 0.0 if either array is empty (nothing applicable) or has zero entropy (constant array)."""
     if len(x) == 0 or len(y) == 0:
         return 0.0
     if not _HAVE_SKLEARN:
@@ -161,12 +98,8 @@ def normalized_mutual_info(x: np.ndarray, y: np.ndarray) -> float:
 
 
 def phi_coefficient(x: np.ndarray, y: np.ndarray) -> float:
-    """
-    Phi coefficient (binary correlation) for a 2x2 contingency table.
-    Identical formula to the old implementation. Returns 0.0 if the
-    denominator is degenerate (a row or column sum is zero -- i.e. one
-    of the two arrays is constant over the jointly-applicable subset).
-    """
+    """Phi coefficient (binary correlation) for a 2x2 contingency table. Returns 0.0 if the denominator is degenerate (a row or
+    column sum is zero, i.e. one of the two arrays is constant over the jointly applicable subset)."""
     if len(x) == 0 or len(y) == 0:
         return 0.0
     n11 = int(np.sum((x == 1) & (y == 1)))
@@ -186,29 +119,11 @@ def phi_coefficient(x: np.ndarray, y: np.ndarray) -> float:
 
 
 def chi2_pvalue(x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
-    """
-    Chi-squared independence test p-value for a 2x2 contingency table.
+    """Chi-squared independence test p-value for a 2x2 contingency table, with Yates' continuity correction as applied by
+    scipy.stats.chi2_contingency (correction=True, its default for 2x2 tables).
 
-    CORRECTION VERSUS THE OLD IMPLEMENTATION: the old code's own results
-    write-up (Phase3_MI_Results_Analysis.txt) claimed "Yates correction
-    only when expected cell count < 5, per Cochran's rule" -- but the
-    actual code (MI_implmentation.py's calculate_chi2_pvalue) added a
-    blanket +0.5 pseudocount to every cell unconditionally, regardless
-    of expected count. This was a real discrepancy between the
-    documented methodology and the executed code, flagged during this
-    project's review of the old implementation and corrected here: the
-    pseudocount (and Yates' continuity correction, which
-    scipy.stats.chi2_contingency applies natively for 2x2 tables via
-    `correction=True`, its default) is now applied via scipy's own
-    standard mechanism rather than a manual, always-on adjustment. This
-    means small-sample behavior actually matches Cochran's rule as
-    originally claimed, rather than diverging from it silently.
-
-    Returns (nan, nan) if the contingency table is degenerate (a row or
-    column sums to zero), mirroring the old code's own degenerate-case
-    handling -- an undefined independence test is reported as
-    undefined, not defaulted to a fabricated p-value.
-    """
+    Returns (nan, nan) if the contingency table is degenerate (a row or column sums to zero): an undefined test is
+    reported as undefined."""
     if len(x) == 0 or len(y) == 0:
         return float('nan'), float('nan')
     contingency = np.zeros((2, 2))

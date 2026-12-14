@@ -1,62 +1,20 @@
-"""
-PHASE 3 DEPENDENCY MATRICES — WITHIN-LABEL AND CROSS-LABEL
-================================================================
-Unified 8-Label Frontrunning Detection Framework
+"""Phase 3 dependency matrices: pairwise relations between heuristics, within a label and across labels.
 
-Restores and extends the old MI_implmentation.py's full pairwise
-heuristic-dependency analysis (analyze_per_attack's matrix +
-hierarchical clustering, and analyze_cross_attack's cross-type
-dependency search), tri-state-corrected and scaled to 8 labels, per the
-explicit design decision in this chat: "measure all relations between
-all heuristics within a specific label among each other, AND between
-heuristics of different labels."
+Cross-label dependencies use the FULL cross-label cache of Phase 2 (cache.get_overlay(i, lbl) for any label lbl, regardless
+of the entry's own true label). An entry has exactly one true label, so restricting the values to it would leave every
+cross-label pair empty.
 
-SCOPE DECISION (revised after catching an error in the original framing --
-see cross_attack_type_dependencies' docstring for the full correction):
-Cross-label dependencies (B2) use the FULL cross-label cache Phase 2
-already built (cache.get_overlay(i, lbl) for any label lbl, regardless
-of entry i's own true label) -- NOT scoped to each entry's own true
-label. An earlier draft of this module proposed the own-true-label-only
-scoping as a cheaper alternative, believing that matched the old code's
-approach; on inspection this was both mistaken (the old code actually
-computed every heuristic type for every entry unconditionally, with no
-true-label gate) and logically broken as a design (since an entry has
-exactly one true label, two heuristics from two different labels can
-never both be non-None for the same entry under that scoping -- every
-cross-label pair would be structurally empty, caught in testing before
-ever running on real data). The corrected design costs nothing beyond
-what Phase 2 already computed, since the cross-label cache exists
-regardless of whether Phase 3 reads from it.
+  A. WITHIN-LABEL matrix (all 8 labels): every heuristic in the label's overlay vs. every other heuristic in the SAME
+     overlay, over the label's own entries (pairwise None-exclusion via mi_core.extract_pair_values, never coerced to
+     0/False), with hierarchical clustering.
 
-This module still answers every distinct question in scope:
+  B1. FAMILY A SHARED-NAME dependencies (labels 0,3,4 only): for heuristic names that occur in several Family A
+      overlays, the relationship between e.g. label 0's value and label 3's value of the SAME-NAMED heuristic, restricted
+      to Family A entries where BOTH values are available.
 
-  A. WITHIN-LABEL matrix (every label, all 8): every heuristic in that
-     label's own overlay vs. every other heuristic in that SAME label's
-     overlay, computed over that label's own real entries. Direct
-     restoration of the old analyze_per_attack matrix + clustering,
-     tri-state-corrected (pairwise None-exclusion via
-     phase3_core.extract_pair_values, never coerced to 0/False).
+  B2. CROSS-ATTACK-TYPE dependencies (different heuristic names, different labels), over all 8 labels.
 
-  B1. FAMILY A SHARED-NAME cross-label dependencies (labels 0,3,4
-      only): for heuristic names that are LITERALLY the same string
-      across multiple Family A labels' overlays (e.g. different_
-      receivers), computes the pairwise relationship between e.g.
-      label 0's value of a heuristic and label 3's value of the SAME-
-      NAMED heuristic, restricted to entries where BOTH labels' values
-      are available for that name (i.e. Family A entries, since only
-      Family A entries get scored against multiple Family A labels'
-      question sets in the cross-label cache Phase 2 already built).
-
-  B2. CROSS-ATTACK-TYPE dependencies (different heuristic names,
-      different labels, no shared vocabulary): direct descendant of the
-      old analyze_cross_attack, scoped identically -- built from each
-      entry's OWN true-label heuristic values only (not force-scored
-      against a foreign label's question set), extended from 3 to 8
-      label namespaces.
-
-Depends on: phase3_core.py (statistical primitives),
-phase3_analysis.py (collect_heuristic_names, FAMILY_A import).
-"""
+Depends on mi_core.py (statistical primitives) and mi_analysis.py (collect_heuristic_names)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -99,27 +57,14 @@ except ImportError:
 # =============================================================================
 
 def within_label_dependency_matrix(cache, label: int, heuristic_names: List[str]) -> Dict[str, Any]:
-    """
-    Full n_heuristics x n_heuristics pairwise MI/phi/chi2/co-occurrence
-    matrix for ONE label, computed over that label's own real entries
-    ONLY (mirrors the old analyze_per_attack's population scoping
-    exactly) -- restores the old code's within-attack-type dependency
-    matrix, corrected for tri-state (None excluded pairwise per
-    extract_pair_values, never coerced to 0/False -- the old code's
-    `heuristics.get(h, False)` bug is what this specifically fixes).
+    """Full n_heuristics x n_heuristics pairwise MI/phi/chi2/co-occurrence matrix for ONE label, over that label's own entries
+    ONLY (None excluded pairwise per extract_pair_values, never coerced to 0/False).
 
-    Also restores the old code's hierarchical clustering of heuristics
-    into "families" by MI distance (1 - MI, average linkage, cut at
-    distance 0.5) -- this is the ONE piece I built past without asking
-    last round; explicitly re-added here per your instruction.
+    Also clusters the heuristics hierarchically by MI distance (1 - MI, average linkage, cut at distance 0.5).
 
-    Returns a dict with: heuristic_names, activation_rates (per
-    heuristic, within this label), mi_matrix, phi_matrix,
-    chi2_p_matrix, heuristic_clusters (name -> cluster id),
-    dependency_summary (sorted list of every i<j pair with all four
-    statistics + significance + co-occurrence + a passes_floor flag),
-    n_instances.
-    """
+    Returns a dict with: heuristic_names, activation_rates (per heuristic, within this label), mi_matrix, phi_matrix,
+    chi2_p_matrix, heuristic_clusters (name -> cluster id), dependency_summary (sorted list of every i<j pair with all four
+    statistics + significance + co-occurrence + a passes_floor flag), n_instances."""
     label_indices = cache.indices_for_label(label)
     n_instances = len(label_indices)
     n_heuristics = len(heuristic_names)
@@ -182,16 +127,8 @@ def within_label_dependency_matrix(cache, label: int, heuristic_names: List[str]
             co_occ_matrix[i, j] = co_occurrence_rate(a_bin, b_bin)
             applicable_n_matrix[i, j] = len(a_bin)
 
-    # Hierarchical clustering -- restored per instruction. Guard against
-    # a degenerate all-identical or all-zero MI matrix, which would make
-    # `1 - mi_matrix` a degenerate distance matrix scipy can still
-    # cluster but which is not a meaningful clustering (e.g. every
-            # saturated detector heuristics, which may be constant -- MI is
-    # ~0 for every pair, so "distance" is ~1 everywhere, and clustering
-    # would just report everything as maximally dissimilar, which is
-    # correct but not interesting; still computed and reported honestly
-    # rather than skipped, consistent with this project's "run it and
-    # report what comes back" standard).
+    # Hierarchical clustering. With saturated (constant) heuristics MI is ~0 for every pair, so every distance is ~1 and
+    # all heuristics come out as maximally dissimilar; this is computed and reported like any other case.
     heuristic_clusters = {}
     if _HAVE_SCIPY_CLUSTER and n_heuristics > 1:
         try:
@@ -242,25 +179,13 @@ def within_label_dependency_matrix(cache, label: int, heuristic_names: List[str]
 # =============================================================================
 
 def family_a_shared_name_dependencies(cache, family_labels: List[int] = None) -> Dict[str, Any]:
-    """
-    For every heuristic NAME shared across 2+ Family A labels (e.g.
-    different_receivers appearing in labels 0, 3, 4, AND 6's overlays),
-    computes the pairwise relationship between that heuristic's value
-    UNDER one label's question set vs. under ANOTHER label's question
-    set, for the SAME physical entries -- restricted to Family A's own
-    real entries (the population where multiple Family A labels' scores
-    actually coexist in the cross-label cache Phase 2 built).
+    """For every heuristic NAME shared across 2+ Family A labels (labels 0, 3, 4), computes the pairwise relationship between
+    that heuristic's value UNDER one label's question set and under ANOTHER label's, for the SAME entries, restricted to Family
+    A's own entries.
 
-    This answers a genuinely new question the old code had no
-    mechanism for: is "the same question" actually answered the same
-    way when asked under a different label's context? This is NOT
-    guaranteed to be a trivial identity -- Label 2's temporal_
-    persistence already has label-specific comparison-pool logic (see
-    phase2_core.py's docstring), and it is plausible other heuristics
-    have similar context-dependence not yet surfaced. A pair here that
-    comes back with LESS than perfect correlation is itself a finding
-    worth flagging, not an expected null result.
-    """
+    It shows whether "the same question" gets the same answer under a different label's context. This is not guaranteed, as a
+    heuristic can depend on the label's context (e.g. the comparison pool of temporal_persistence, see weights_core.py), so a
+    correlation below 1 is a finding."""
     if family_labels is None:
         family_labels = sorted(FAMILY_A)
 
@@ -340,58 +265,16 @@ def family_a_shared_name_dependencies(cache, family_labels: List[int] = None) ->
 
 def cross_attack_type_dependencies(cache, heuristic_names_by_label: Dict[int, List[str]],
                                     labels: List[int] = None) -> Dict[str, Any]:
-    """
-    Cross-label heuristic dependencies using the FULL cross-label cache
-    -- i.e. cache.get_overlay(i, lbl) for every entry i and every label
-    lbl, regardless of i's own true label. This is the CORRECTED scope,
-    replacing an earlier draft of this function that mistakenly
-    restricted values to each entry's own true-label context only.
+    """Cross-label heuristic dependencies using the FULL cross-label cache: cache.get_overlay(i, lbl) for every entry i and every
+    label lbl, regardless of i's own true label. An entry has exactly one true label, so two heuristics of two DIFFERENT labels
+    could never both be non-None if only the entry's own label were used.
 
-    CORRECTION RECORDED HERE FOR AUDITABILITY: the original design
-    discussion proposed this as the "cheap" alternative to a "fully
-    cross-scored" version, believing the old MI_implmentation.py's
-    analyze_cross_attack was scoped to each entry's own true label. On
-    re-inspection of the actual old code, this was WRONG -- the old
-    checker computed displacement/insertion/suppression heuristics for
-    EVERY entry unconditionally, regardless of that entry's true label
-    (see UnifiedHeuristicChecker.compute_all_heuristics in
-    MI_implmentation.py, which calls all three analyze_*_heuristics
-    methods for every entry with no true-label gate at all). Restricting
-    to own-true-label-only, as first implemented here, is a DEAD END:
-    since every entry has exactly one true label, two heuristics from
-    two DIFFERENT labels can never both be non-None for the same entry
-    under that scoping, so every cross-label pair comes back
-    structurally empty -- caught during testing before this was ever
-    run against real data.
-
-    The corrected design uses the full cross-label cache (already built
-    by Phase 2's build_cross_label_cache, not new infrastructure) --
-    every entry's overlay under every OTHER label's question set is
-    read directly via cache.get_overlay(i, lbl), same access pattern
-    Phase 2's own score_all_labels already uses for the joint argmax.
-    This costs nothing beyond what Phase 2 already computed; the
-    earlier "cheap vs expensive" framing was based on a false premise
-    (that this required NEW cross-scoring compute) and is superseded by
-    this correction.
-
-    Heuristic names are prefixed by label (f"label{lbl}_{h}") to keep
-    same-named-but-different-context heuristics distinguishable from
-    the Family A shared-name analysis in
-    family_a_shared_name_dependencies, which handles the "same name,
-    different label" case with its own, more specific interpretation
-    logic -- this function is for DIFFERENT names across DIFFERENT
-    labels, i.e. no shared vocabulary at all (e.g. Label 1's
+    Heuristic names are prefixed by label (f"label{lbl}_{h}") to keep them apart from the shared-name analysis in
+    family_a_shared_name_dependencies; this function covers DIFFERENT names across DIFFERENT labels (e.g. Label 1's
     gas_price_gradient vs Label 2's contract_clustering).
 
-    Every entry now legitimately contributes a real (possibly N/A)
-    value for EVERY label's question set, so cross-label pairs are
-    genuinely populated -- including entries whose true label is
-    neither label_a nor label_b, since the cross-label cache scores
-    them against both regardless. The applicable_n reported per pair
-    reflects exactly how many entries had non-None values for BOTH
-    heuristics under their respective label contexts, which is now
-    meaningfully large rather than structurally zero.
-    """
+    Every entry contributes a (possibly N/A) value for EVERY label's question set, including entries whose true label is neither
+    label_a nor label_b. The applicable_n of a pair is the number of entries with non-None values for BOTH heuristics."""
     if labels is None:
         labels = ALL_LABELS
 

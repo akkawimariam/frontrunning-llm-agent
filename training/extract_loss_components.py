@@ -1,5 +1,5 @@
-"""Extract v23 label / role / combined loss at every evaluation step from training_log.txt.
-combined = 0.35 * label_loss + 0.65 * roles_loss (full_scale_train.py, --label-loss-alpha 0.35).
+"""Extract the label / role / combined loss at every evaluation step from training_log.txt.
+combined = 0.35 * label_loss + 0.65 * roles_loss (qlora_trainer.py, --label-loss-alpha 0.35).
 train_* = mean over the 160 micro-batches (20 optimizer steps) logged at that step;
 val_*   = the 100-window validation subset evaluated every 100 steps (--eval-subset-size 100; val_combined = eval_loss);
 final_full_val = post-training evaluation on all 2,290 validation windows with the best checkpoint (1200) reloaded

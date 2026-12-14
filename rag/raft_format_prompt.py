@@ -1,21 +1,9 @@
-"""Factory that adapts raft_prompt.format_prompt_raft to the collator's
-`format_prompt_fn(window, max_normal_transactions=, max_normal_attack=,
-max_normal_benign=)` signature.
+"""Factory that adapts prompt_builder.format_prompt_raft (neighbour-based retrieval) to the collator's
+`format_prompt_fn(window, max_normal_transactions=, max_normal_attack=, max_normal_benign=)` signature.
 
-Wiring in full_scale_train.py (behind --raft-store):
-
-    if args.raft_store:
-        from raft_format_prompt import make_raft_format_prompt
-        _fp = make_raft_format_prompt(args.raft_store, tier_override=None)
-    else:
-        _fp = format_prompt_role_stripped
-    # pass _fp everywhere format_prompt_role_stripped was passed
-    # (collator `format_prompt_fn=`, and run_proxy_eval's prompt = ...).
-
-Per-row tier comes from window["raft_tier"] (set by build_raft_dataset.py:
-tier 3 for most TRAIN rows, tier 0 for the dropout fraction, tier 3 for
-val/test). `tier_override` forces a tier for eval ablation.
-"""
+Used by training/qlora_trainer.py when --raft-store is set. The released model uses the routed variant instead
+(raft_format_prompt_routed.py). Per-row tier comes from window["raft_tier"]; `tier_override` forces a tier for the
+evaluation ablation."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

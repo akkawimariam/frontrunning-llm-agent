@@ -1,34 +1,22 @@
-"""Routed-RAG tier ablation eval: run the same greedy classifier over a test
-set at each content_router tier + the corrupted-context causal-dependency
-check, and report classification metrics (accuracy, per-label P/R/F1,
-confusion matrix, TP/FP/FN/TN) plus benign->attack false-positive rate.
+"""Knowledge-tier evaluation of the model: runs the same greedy classifier over a test set at each tier and with
+the knowledge of a wrong class, and reports classification metrics (accuracy, per-label P/R/F1, confusion matrix,
+TP/FP/FN/TN) and the benign -> attack false-positive rate.
 
   tier0    bare (no retrieved context)
-  tier1    + heuristic checklist(s) + disambiguation rule(s) for the routed
-           candidate label(s)                                <- always-on floor
-  tier2    + Monte-Carlo heuristic weights for the same candidates
-  tier3    + MI/co-occurrence findings + worked examples for the same
-           candidates (examples picked by ROUTING, not embedding search --
-           see raft_prompt.pick_worked_examples; reinstated 2026-09-22)
-           <- training default
-  corrupt  tier3 depth, but for the true label's CONFUSABLE label instead of
-           route()'s actual output (plausible, not random) -- including a
-           plausible-but-wrong worked example
-           -> if accuracy stays ~tier3, the model isn't really using the
-              retrieved content
+  tier1    + heuristic checklist(s) and disambiguation rule(s) for the routed candidate label(s)
+  tier2    + Monte Carlo heuristic weights for the same candidates
+  tier3    + MI/co-occurrence findings and worked examples for the same candidates (examples are picked by
+           routing, not by embedding search; see prompt_builder.pick_worked_examples)
+  corrupt  tier-3 depth, but for the true label's CONFUSABLE label instead of route()'s output, including a
+           plausible but wrong worked example; if accuracy stays near tier 3, the model is not using the
+           retrieved content
 
-This is the routed-system replacement for eval_v17_tiers_v2.py (which still
-renders the old neighbour-search context via raft_format_prompt.py). No
-precomputed neighbours needed here -- content_router.route() derives
-candidates straight from each window's own transactions, so any test split
-with `transactions` + `label` + `window_id` works directly. --example-store
-supplies the tier3/corrupt worked-example pool (a TRAIN windows file); pass
---example-store '' to render tier3 without examples.
+router.route() derives the candidates from each window's transactions, so any split with `transactions`, `label` and
+`window_id` works. --example-store supplies the worked-example pool for tier3 and corrupt (a TRAIN windows file); pass
+--example-store '' to render tier 3 without examples.
 
 Usage:
-  python eval_routed_tiers.py --adapter-dir full_scale_output_v22/<BEST> \
-      --test-file raft_splits_v16/test_raft.json
-"""
+  python evaluation/evaluate_model.py --adapter-dir <adapter> --test-file data/training_windows/test_raft.json"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -214,10 +202,8 @@ def main():
         print(f"[resume] {sorted(report)} already done, skipping those", flush=True)
 
     def make_batches(order, lens, token_budget, max_batch):
-        """Greedy token-budget batching, same as eval_v17_tiers_v2.py: keep
-        adding to the current batch while (count+1) * max(len_in_batch) stays
-        under budget. Short windows pack densely; long windows fall out to
-        batch=1 on their own."""
+        """Greedy token-budget batching: keep adding to the current batch while (count+1) * max(len_in_batch) stays
+        under the budget. Short windows pack densely; long windows fall out to batch=1 on their own."""
         batches, cur, cur_max = [], [], 0
         for i in order:
             L = lens[i]
@@ -294,9 +280,8 @@ def main():
             print(f"  {name} {done}/{len(rows)} batch={len(idxs)} {time.time()-t0:.0f}s", flush=True)
         raw_f.close()
 
-        # Hallucination / evidence / explanation metrics, same as
-        # eval_v17_tiers_v2.py -- guarded so a metrics problem never breaks
-        # the eval itself.
+        # Hallucination / evidence / explanation metrics, guarded so that a metrics problem never breaks the
+        # evaluation itself.
         try:
             import trust_metrics
             _res, _ = trust_metrics.compute(name, str(raw_path), {w.get("window_id"): w for w in rows}, {})

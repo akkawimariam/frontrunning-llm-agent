@@ -1,17 +1,15 @@
-"""
-learned_rag.py (2026-10-01) -- the feedback loop's knowledge, delivered THROUGH the RAG context block.
+"""Rule texts learned in the feedback loop, delivered through the retrieved-context block of the prompt.
 
-raft_prompt.build_context_from_candidates() calls learned_sections(); its output is spliced into the same
-"--- RETRIEVED CONTEXT ---" block as the definitions / disambiguation rules, so training, live and eval all get
-it from the one RAG builder. Active only when env CLEAN_LOOP_RULES is set (otherwise returns [] -> no change).
+prompt_builder.build_context_from_candidates() calls learned_sections(); its output is placed in the same
+"--- RETRIEVED CONTEXT ---" block as the definitions and disambiguation rules. Active only when the environment
+variable CLEAN_LOOP_RULES is set (otherwise returns []).
 
   CLEAN_LOOP_RULES    json list of {"id","cycle","kind":"hard"|"routed","labels":[..],"text"}
         kind "hard"   -> always shown (even when the router finds no candidate label)
         kind "routed" -> shown only when the window's routed candidate labels overlap "labels"
   CLEAN_LOOP_EXAMPLES json list of verified false alarms {"family","label","window_summary","wrong_output_summary",
         "reason","digest"}: up to MAX_EXAMPLES whose claimed label is among the routed candidates (same family first),
-        never the window itself (digest match) -- so a training window cannot see its own answer.
-"""
+        never the window itself (digest match), so a training window cannot see its own answer."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

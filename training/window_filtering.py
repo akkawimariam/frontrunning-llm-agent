@@ -1,62 +1,23 @@
-"""
-window_filtering.py
+"""window_filtering.py
 =====================
-NEW module (this cycle): provides the SINGLE, SHARED function for
-capping "normal" (unlabeled/background) transactions within a window,
-used by BOTH prompt_format.py (what the model SEES as input) and
-target_format.py (what tx_roles is built FROM as the training target).
+The SINGLE, SHARED function for capping "normal" (unlabeled/background) transactions within a window, used by BOTH
+prompt_format.py (what the model SEES as input) and target_format.py (what tx_roles is built FROM as the target).
 
-WHY THIS MUST BE A SINGLE SHARED FUNCTION, NOT TWO INDEPENDENT ONES:
-Per a real data check (check_normal_txn_counts.py), labels 3/4/5/6 have
-windows where ~23-24 of ~25-26 total transactions are "normal"
-background noise, with only ~2 labeled (attacker/victim/profit/oracle)
-transactions carrying real signal. Capping the normal transactions
-directly targets the exact windows currently driving the longest
-sequences (and, per the GPU diagnostics this cycle, the most sustained
-compute/heat load).
+WHY A SINGLE SHARED FUNCTION:
+prompt_format.format_prompt() numbers the transactions "Transaction 1:", "Transaction 2:", ..., and
+target_format.build_tx_roles() uses exactly these numbers as the KEYS of the tx_roles target ("1": "normal", "2":
+"attacker", ...). If the two modules decided independently which transactions to keep, any difference between them would
+misalign the prompt and the target. This would raise no exception, would pass validate_target_json (which checks only the
+shape of tx_roles), and would teach the model a wrong mapping. Both modules therefore call this module and use its
+OUTPUT LIST, in the same order, for their numbering, so "Transaction N" and key "N" always refer to the same transaction.
 
-THE CRITICAL CORRECTNESS RISK THIS MODULE EXISTS TO PREVENT:
-prompt_format.py's format_prompt() numbers transactions as "Transaction
-1:", "Transaction 2:", etc., in order, and this numbering is EXACTLY
-what target_format.py's build_tx_roles() uses as the KEYS of the
-tx_roles target dict ("1": "normal", "2": "attacker", ...). If these two
-functions independently decided which transactions to keep/drop (even
-using the identical FILTERING LOGIC), any drift between their
-implementations -- including something as subtle as a different random
-seed, different iteration order, or one being updated later without the
-other -- would silently misalign the input's "Transaction N" numbering
-against the target's tx_roles keys. This is EXACTLY the kind of bug
-that would not raise any exception, would not fail validate_target_json
-(which only checks tx_roles' own internal shape, not whether it matches
-the ACTUAL prompt seen by the model), and would silently teach the
-model an incorrect input-to-target mapping -- a severe, hard-to-detect
-correctness bug.
+DETERMINISM: capping has no randomness. The same window is processed several times (for the prompt and for the target),
+and the result must be identical each time.
 
-THE FIX: this module's cap_normal_transactions() is the ONLY place this
-filtering decision is made, for a given window. Both prompt_format.py
-and target_format.py call THIS function and use its OUTPUT LIST
-directly (in the same order) for their own downstream numbering. This
-guarantees, BY CONSTRUCTION, that "Transaction N" in the prompt and key
-"N" in tx_roles always refer to the exact same real transaction.
-
-DETERMINISM: capping is fully deterministic given the SAME window input
--- no randomness. This is important because the SAME window may be
-processed multiple times independently (once by format_prompt() when
-building the model's input, once by build_tx_roles() when building the
-target) within a single training example's construction, and a
-non-deterministic filter would break the alignment guarantee above even
-if called correctly by both sides.
-
-LABEL-CONDITIONAL CAPS (added this cycle):
-Attack windows (labels 0-7) and benign windows have fundamentally
-different shapes -- attacks often carry ~20-24 background normals with
-~2 labeled txs, while benign windows are ALL normals (no role-tagged
-txs). A single global max_normal=0 would empty every benign window
-(catastrophic). resolve_max_normal() / get_filtered_transactions()
-therefore support SEPARATE caps for attack vs benign, still resolved
-in THIS one module so prompt and target can never disagree on which
-cap applied to a given window.
-"""
+LABEL-CONDITIONAL CAPS:
+Attack windows (labels 0-7) often carry 20-24 background transactions and about 2 with a role, while benign windows have NO
+role-tagged transactions; a single global cap of 0 would empty them. resolve_max_normal() and get_filtered_transactions()
+therefore support SEPARATE caps for attack and benign windows, resolved only in this module."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -77,17 +38,12 @@ def resolve_max_normal(window, max_normal=None, max_normal_attack=None, max_norm
     """Pick the effective max_normal for THIS window.
 
     Modes:
-      - Label-conditional: if max_normal_attack is not None OR
-        max_normal_benign is not None, use max_normal_benign for benign
-        windows and max_normal_attack for all other labels. A None on
-        either side means "no cap for that class."
-      - Legacy global: if NEITHER split arg is set, use max_normal for
-        every window (original single-cap behavior). None = no capping.
+      - Label-conditional: if max_normal_attack OR max_normal_benign is not None, use max_normal_benign for benign windows
+        and max_normal_attack for all other labels. None on either side means "no cap for that class".
+      - Global: if neither is set, use max_normal for every window. None = no capping.
 
-    Callers that want split mode should pass BOTH attack and benign
-    (training CLI validates this). Resolving here -- not in prompt vs
-    target separately -- preserves the index-alignment guarantee.
-    """
+    Callers that want the label-conditional mode should pass BOTH values (the training CLI validates this). Resolving
+    here, not separately for prompt and target, preserves the index alignment."""
     split_mode = (max_normal_attack is not None) or (max_normal_benign is not None)
     if split_mode:
         if is_benign_window(window):
@@ -158,16 +114,11 @@ def cap_normal_transactions(window, max_normal):
 
 def get_filtered_transactions(window, max_normal=None,
                                max_normal_attack=None, max_normal_benign=None):
-    """Canonical entry point BOTH prompt_format.py and target_format.py
-    must call to get the filtered transaction list for a window.
+    """Entry point that BOTH prompt_format.py and target_format.py must call to get the filtered transaction list.
 
-    Resolves the effective cap via resolve_max_normal() (supports legacy
-    global max_normal OR label-conditional attack/benign caps), then
-    applies cap_normal_transactions(). Callers must pass the SAME
-    (max_normal, max_normal_attack, max_normal_benign) triple to every
-    call site for a given run -- never resolve the cap in prompt_format
-    independently of target_format.
-    """
+    Resolves the effective cap via resolve_max_normal() (global or label-conditional), then applies
+    cap_normal_transactions(). Callers must pass the SAME (max_normal, max_normal_attack, max_normal_benign) triple at
+    every call site of a run."""
     effective = resolve_max_normal(
         window,
         max_normal=max_normal,

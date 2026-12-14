@@ -1,4 +1,4 @@
-"""Evidence-quality (hallucination) metrics of the full pipeline, where the label comes from v23 and the named
+"""Evidence-quality (hallucination) metrics of the full pipeline, where the label comes from the model and the named
 transactions come from the role resolver. Same test windows and same definitions as trust_metrics.py:
   fabricated_hash      named role hash not in the window
   invented_role        label right, a role named that the attack does not have

@@ -1,36 +1,21 @@
-"""
-PHASE 2 VALIDATION HARNESS
-============================
-Everything needed to go from "the joint MC search runs and converges" to
-"these are validated, near-optimal weights, or we know exactly why not."
-Implements the validation flow locked in during design:
+"""Phase 2 validation harness: everything needed to decide whether the weights of the joint search are validated.
 
   1. Stratified train/val/test split (once, fixed, reused everywhere).
-  2. penalty_lambda config sweep -- MANDATORY per the design review ("is
-     the confusion penalty earning its place, not a free-floating
-     hyperparameter"). Sweeps at reduced search budget (fast per-config),
-     picks the winner, THEN the winner gets one full-budget run.
-  3. Ablation: joint-optimized weights vs. uniform vs. Phase-1-frequency-
-     derived, all evaluated identically on held-out val data.
-  4. Stratified k-fold cross-validation (mean/std macro_f1 across folds),
-     against the floor: CV std < 0.02.
-  5. Multi-seed robustness (5 seeds, same config) against: seed std < 0.01.
-  6. Robustness-aware local refinement, followed by one held-out TEST
-     evaluation after the final weights are frozen.
-  7. Independent perturbation robustness (+/-1/2/5/10/20%) against:
-     >=90% of trials within +/-1% F1 at the +/-5% level.
+  2. penalty_lambda sweep at a reduced search budget; the best value then gets one full-budget run.
+  3. Ablation: joint-optimized vs uniform vs Phase-1-frequency-derived weights on the same validation data.
+  4. Stratified k-fold cross-validation (mean/std of macro_f1 across folds).
+  5. Multi-seed robustness (5 seeds, same configuration).
+  6. Robustness-aware local refinement, followed by one held-out TEST evaluation after the final weights are frozen.
+  7. Independent perturbation robustness (+/-1/2/5/10/20%).
 
-Go/no-go floors (locked in during design, stated BEFORE seeing results,
-so they can't be retrofit to whatever number comes out):
+Acceptance criteria, fixed before any result was seen:
   - macro_f1 >= 0.90 on held-out test (all 8 labels)
   - per-label f1 >= 0.80 for EVERY label individually
   - CV macro_f1 std < 0.02
   - multi-seed macro_f1 std < 0.01
-  - perturbation: >=90% of +/-5% trials within +/-0.01 F1 of baseline
-All five floors now apply uniformly to all eight labels.
+  - perturbation: >=90% of +/-5% trials within +/-0.01 F1 of the baseline
 
-Depends on: phase2_core.py, phase2_mc_optimizer.py
-"""
+Depends on weights_core.py and hill_climbing.py."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -142,11 +127,11 @@ def run_penalty_lambda_sweep(cache: CrossLabelCache, base_weights_by_label: Dict
                               seed: int = 42,
                               verbose: bool = True) -> Dict[str, Any]:
     """
-    MANDATORY sweep (per design review): confirms the confusion penalty
-    term earns its place rather than being an arbitrary hyperparameter.
+    Sweep over penalty_lambda: checks whether the confusion penalty
+    term improves the result.
     lambda=0.0 is the critical baseline -- if it scores as well as
     lambda>0 on Family A confusion specifically, the penalty term isn't
-    contributing and that needs to be reported honestly, not hidden.
+    contributing.
 
     Runs at REDUCED search budget (per_label_cap=500 not 1000,
     n_restarts=2 not 5, max_iterations=15 not 30) so the sweep itself is
@@ -231,13 +216,8 @@ def run_ablation(cache: CrossLabelCache, split: Dict[str, List[int]],
                   joint_optimized_weights: Dict[int, Dict[str, float]],
                   phase1_frequency_weights: Dict[int, Dict[str, float]],
                   verbose: bool = True) -> Dict[str, Any]:
-    """
-    Compares three weight sets on the SAME held-out val population, using
-    the SAME joint argmax evaluation -- this is the comparison that
-    demonstrates the MC search adds value beyond what Phase 1's
-    frequencies already gave for free. Per design review, this is the
-    "why joint optimization over the alternative" evidence.
-    """
+    """Compares three weight sets on the SAME held-out validation population with the SAME joint argmax evaluation, to show
+    what the weight search adds beyond the Phase 1 frequencies."""
     uniform_weights = {
         lbl: {h: 1.0 for h in phase1_frequency_weights.get(lbl, {}).keys()}
         for lbl in ALL_LABELS

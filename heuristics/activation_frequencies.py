@@ -1,34 +1,17 @@
-"""
-Unified Phase 1 — Empirical Frequency Analysis (All 8 Labels)
-================================================================
-Replaces: displacement_emperical_analysis.py, insertion_emperical_analysis.py,
-          suppression_emperical_analysis.py
+"""Phase 1: empirical activation frequency of every heuristic, for all 8 labels.
 
-Consolidation rationale: the three original scripts were near-identical
-boilerplate (same calculate_frequencies / save_analysis_results shape),
-differing only in which heuristic set and checker method they called. At
-8 labels that duplication becomes a real maintenance liability, and more
-importantly the old scripts have no concept of the tri-state (True/False/
-None) heuristic return introduced by UnifiedHeuristicChecker — they treat
-`if present` as counting only True, silently folding None into the same
-bucket as False. That bug is harmless for the original 3 labels (which never
-produced None) but would silently corrupt every Family A frequency going
-forward. This script fixes that explicitly.
+Phases of the heuristic analysis: Phase 1 = activation frequencies (this script), Phase 2 = weight optimization
+(optimize_weights.py), Phase 3 = mutual information (mutual_information.py).
 
-CRITICAL RULES ENFORCED HERE:
-  1. `overlay_heuristics` contains every label's real detection heuristics;
-     all are counted and eligible for weight derivation. The retained
-     `native_gates` compatibility key is always empty.
-  2. None (N/A) is tracked as its own bucket, separate from True/False.
-  3. Two frequency figures are reported side by side for every heuristic:
-       - naive_frequency_percent   = true_count / total_entries
-       - corrected_frequency_percent = true_count / (true_count + false_count)
-     i.e. corrected excludes N/A entries from the denominator entirely.
-     Reporting both, rather than only the corrected figure, makes the
-     effect of the N/A methodology visible and checkable rather than
-     asserted — for labels with no applicable N/A cells the two numbers
-     will be identical, which is itself a useful sanity check.
-"""
+Rules:
+  1. `overlay_heuristics` contains every label's detection heuristics; all are counted and eligible for weight
+     derivation. The `native_gates` key is always empty.
+  2. None (N/A) is tracked as its own bucket, separate from True/False (tri-state return of
+     UnifiedHeuristicChecker).
+  3. Two frequencies are reported side by side for every heuristic:
+       - naive_frequency_percent     = true_count / total_entries
+       - corrected_frequency_percent = true_count / (true_count + false_count), i.e. without the N/A entries
+     Reporting both makes the effect of the N/A handling visible; for labels without N/A values they are identical."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -61,8 +44,7 @@ class UnifiedFrequencyAnalyzer:
         self._checker = UnifiedHeuristicChecker()
 
     # ------------------------------------------------------------------
-    # CORE COUNTING — the part that actually changes behavior vs. the
-    # original 3 scripts (tri-state aware).
+    # CORE COUNTING (tri-state aware)
     # ------------------------------------------------------------------
 
     def _analyze_entries(self, entries, label, all_entries_for_suppression=None):
@@ -152,7 +134,7 @@ class UnifiedFrequencyAnalyzer:
         overlay_true, overlay_false, overlay_none = counts['overlay']
         overlay_table = self._build_frequency_table(overlay_true, overlay_false, overlay_none, total)
 
-        # Console summary — mirrors the old scripts' printed output
+        # Console summary
         print(f"\n{'Heuristic':32} {'T':>6} {'F':>6} {'N/A':>6} {'Naive%':>9} {'Corrected%':>11}")
         print('-' * 80)
         for h, row in overlay_table.items():

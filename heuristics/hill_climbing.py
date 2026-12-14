@@ -1,40 +1,19 @@
-"""
-PHASE 2 JOINT MC OPTIMIZER
-============================
-Implements the joint multi-class weight search locked in during design
-(paradigm D): all 8 labels' weight vectors are searched/calibrated
-TOGETHER against one shared objective, because the downstream use
-(Phase 4 multi-class labeling, RAG retrieval) is a joint decision, not 8
-independent binary ones. See project decision log + design discussion for
-full rationale; this module implements the mechanics only.
+"""Phase 2: joint Monte Carlo weight search with hill climbing.
 
-REUSED, UNCHANGED FROM THE OLD (sound) TEMPLATE:
-  - perturb_weights, normalize_weights, initialize_weights mechanics
-    (multi-start: frequency-based, uniform, perturbed, random, random)
-  - decaying-delta, patience/escape multi-restart search shape
-These were confirmed label-agnostic during design review and don't need
-reinvention -- only the OBJECTIVE and SCORING they optimize against
-changed (single-label binary F1 -> joint 8-way macro-F1 + confusion
-penalty).
+The weight vectors of all 8 labels are searched TOGETHER against one shared objective, because the labelling decision
+(argmax over the labels) is a joint one, not 8 independent binary ones.
 
-NEW, PHASE-2-SPECIFIC LOGIC:
-  - SEARCHABLE_LABELS contains all eight labels. Every real detection
-    heuristic is weighted and perturbed through the same joint search.
-  - Family-derived confusion penalty: only Family A (0,3,4) confusions
-    are penalized at full weight; everything else at a much smaller
-    constant, because Family A is the only empirically-confirmed
-    heuristic-overlap group (Phase 1 finding) -- this is what makes the
-    penalty weight NON-arbitrary and defensible to a reviewer, per the
-    supervisor-hat review earlier in this project.
-  - macro_f1 as the primary objective (not micro_f1), specifically so
-    Label 1's 196,691 entries cannot make the optimizer indifferent to
-    Label 5's 442 -- both are reported at every stage per the design
-    discussion, not just macro.
+  - Multi-start initialization (frequency-based, uniform, perturbed, random, random), decaying perturbation size,
+    and patience/escape restarts.
+  - SEARCHABLE_LABELS contains all eight labels; every detection heuristic is weighted and perturbed in the same
+    search.
+  - Confusion penalty: confusions within Family A (0,3,4) are penalized at full weight, all others at a much
+    smaller constant, because Family A is the only group whose heuristics overlap (Phase 1 finding).
+  - Objective: macro-F1, not micro-F1, so that the 196,691 entries of label 1 cannot outweigh the 442 of label 5.
+    Both are reported at every stage.
 
-Depends on: phase2_core.py (CrossLabelCache, score_one_label,
-score_all_labels, argmax_label, SEARCHABLE_LABELS,
-ALL_LABELS, LABEL_NAMES)
-"""
+Depends on weights_core.py (CrossLabelCache, score_one_label, score_all_labels, argmax_label, SEARCHABLE_LABELS,
+ALL_LABELS, LABEL_NAMES)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -51,47 +30,28 @@ from weights_core import (
 )
 
 # =============================================================================
-# FAMILY STRUCTURE (Phase 1 empirical finding -- the ONLY place family
-# membership is allowed to touch the math, per the design invariant locked
-# in during review: "family membership influences only the confusion
-# penalty term; each label's weights are independently fit.")
+# FAMILY STRUCTURE (Phase 1 finding). Family membership influences only the confusion penalty; the weights of
+# each label are fitted independently of it.
 # =============================================================================
 FAMILY_A = frozenset({0, 3, 4})
-# Label 6 REMOVED from Family A (previously {0,3,4,6}) -- it has no
-# victim_details-based comparison structure (attacker vs. ORACLE, not
-# attacker vs. victim); its overlay_heuristics is now always {} (see
-# unified_heuristic_checker.py's analyze_label_6). Family A membership
-# was previously a code-reuse artifact (label 6 was routed through the
-# same _overlay_family_a function as labels 0/3/4), not a structural
-# claim -- every overlay cell it produced for label 6 was already
-# always None. This changes the confusion penalty: label 6
-# misclassifications against 0/3/4 now receive the ordinary
-# cross-family penalty (0.2) instead of the in-family penalty (1.0).
-# THIS IS A CHANGE TO THE OPTIMIZATION OBJECTIVE and requires
-# re-running Phase 2's validated search, not just relabeling --
-# confirm with re-validation before treating any existing
-# phase2_full_report.json as still accurate for label 6's row/column
-# in the confusion matrix.
+# Label 6 is not in Family A: it compares the attacker with the ORACLE transaction, not with a victim, so it
+# shares no victim-based heuristic with labels 0/3/4, and its confusions with them receive the ordinary
+# cross-family penalty (0.2).
 
 CONFUSABILITY_WEIGHT_WITHIN_FAMILY_A = 1.0
 CONFUSABILITY_WEIGHT_ELSEWHERE = 0.2
 
 
 def confusability_weight(true_label: int, predicted_label: int) -> float:
-    """
-    lambda(i,j) from the design doc: 1.0 if both labels are in Family A
-    (real, Phase-1-confirmed heuristic overlap -- genuine confusion risk),
-    0.2 otherwise (cross-family confusions are near-impossible since
-    families share no heuristic definitions at all -- Phase 1 finding).
-    Derived from an empirical result, not a free hyperparameter.
-    """
+    """Confusion weight lambda(i,j): 1.0 if both labels are in Family A (heuristic overlap, so a real risk of confusion),
+    0.2 otherwise (families share no heuristic definitions)."""
     if true_label in FAMILY_A and predicted_label in FAMILY_A:
         return CONFUSABILITY_WEIGHT_WITHIN_FAMILY_A
     return CONFUSABILITY_WEIGHT_ELSEWHERE
 
 
 # =============================================================================
-# REUSED MECHANICS (unchanged from old template -- label-agnostic)
+# SEARCH MECHANICS (label-agnostic)
 # =============================================================================
 
 def perturb_weights(weights: Dict[str, float], delta: float, rng: np.random.Generator) -> Dict[str, float]:
@@ -118,11 +78,8 @@ def normalize_weights(weights: Dict[str, float], constant_total: float = None,
 
 def initialize_weights(restart_index: int, base_weights: Dict[str, float],
                         rng: np.random.Generator, constant_total: float) -> Dict[str, float]:
-    """
-    Multi-start initialization -- same 5-strategy spread as the old
-    template: (0) Phase-1-frequency-derived, (1) uniform, (2) perturbed
-    frequency, (3) random, (4) random with a wider range.
-    """
+    """Multi-start initialization with 5 strategies: (0) Phase-1-frequency-derived, (1) uniform, (2) perturbed
+    frequency, (3) random, (4) random with a wider range."""
     keys = list(base_weights.keys())
     if not keys:
         return {}
@@ -151,8 +108,8 @@ def evaluate_joint(cache: CrossLabelCache, entry_indices: List[int],
       - macro_f1 (primary objective -- unweighted average across the 8
         labels, so Label 1's volume can't drown
         out Label 5's separability)
-      - micro_f1 (reported alongside, per design decision, to preempt the
-        "why not just use accuracy" question)
+      - micro_f1 (reported alongside, for comparison with plain
+        accuracy)
       - per_label_f1 (per-label breakdown from the SAME joint confusion
         matrix -- never derived from separate binary runs)
       - confusion_penalty (family-derived, see confusability_weight)
@@ -234,9 +191,9 @@ def joint_objective(eval_result: Dict[str, Any], penalty_lambda: float = 1.0) ->
     (which itself already encodes the 1.0-vs-0.2 Family-A weighting) --
     this outer lambda is a single global scalar controlling how much
     weight the penalty term gets relative to macro_F1 overall, NOT a
-    per-pair hyperparameter. Per the design review, penalty_lambda=0 vs
-    penalty_lambda=chosen is a MANDATORY ablation, not optional, to show
-    the term earns its place in the objective.
+    per-pair hyperparameter. The ablation penalty_lambda=0 vs
+    penalty_lambda=chosen (weights_validation.py) shows whether
+    the term improves the result.
     """
     return eval_result['macro_f1'] - penalty_lambda * eval_result['confusion_penalty']
 
@@ -249,8 +206,8 @@ def build_search_pool(cache: CrossLabelCache, per_label_cap: int,
                        rng: np.random.Generator) -> List[int]:
     """
     Builds the entry-index pool used INSIDE the MC search loop only --
-    per the locked design decision (validated against real timing: full
-    population = 121.8 hours, 1,000/label cap = ~4.6 hours). Labels below
+    measured search time: full
+    population = 121.8 hours, 1,000/label cap = ~4.6 hours. Labels below
     the cap use their FULL population (no reason to discard real data for
     labels 5's 442 or 3's 1,515 entries). Labels above the cap get a
     stratified random sample of exactly per_label_cap entries.
@@ -273,13 +230,8 @@ def build_search_pool(cache: CrossLabelCache, per_label_cap: int,
 def redraw_search_pool_if_due(cache: CrossLabelCache, per_label_cap: int,
                                rng: np.random.Generator, iteration: int,
                                redraw_every: int, current_pool: List[int]) -> List[int]:
-    """
-    Re-draws the stratified search pool every `redraw_every` iterations
-    (not every single MC sample -- that would be far too expensive and
-    reintroduce noise, per the design discussion) so large labels
-    eventually get coverage beyond one fixed initial sample, without
-    paying the full re-sampling cost on every iteration.
-    """
+    """Re-draws the stratified search pool every `redraw_every` iterations (not for every MC sample, which would be too
+    expensive and add noise), so that large labels are covered beyond one fixed initial sample."""
     if iteration > 0 and iteration % redraw_every == 0:
         return build_search_pool(cache, per_label_cap, rng)
     return current_pool
@@ -305,32 +257,16 @@ def run_joint_mc_search(cache: CrossLabelCache,
                          seed: int = 42,
                          verbose: bool = True,
                          checkpoint_path: Optional[str] = None) -> Dict[str, Any]:
-    """
-    Jointly searches weight vectors for every label in SEARCHABLE_LABELS
-    (all eight labels). No label is held fixed or routed through a
-    separate gate-only scoring path.
+    """Jointly searches the weight vectors of every label in SEARCHABLE_LABELS (all eight labels).
 
-    At every candidate step, ALL of SEARCHABLE_LABELS' weight vectors are
-    perturbed and re-evaluated TOGETHER against the shared joint
-    objective (see evaluate_joint / joint_objective) -- this is the
-    mechanism that makes the search "joint": a perturbation to label 0's
-    weights is only kept if it improves (or doesn't worsen beyond
-    the accepted margin) the WHOLE 8-way confusion matrix, not just
-    label 0's own binary separability.
+    At every candidate step, ALL weight vectors are perturbed and evaluated TOGETHER against the joint objective (see
+    evaluate_joint / joint_objective): a change of label 0's weights is kept only if it improves (or does not worsen beyond
+    the accepted margin) the WHOLE 8-way confusion matrix, not just label 0's own separability.
 
-    checkpoint_path: if provided, writes the best-so-far result to this
-    path after EVERY iteration (cheap -- small JSON, not the cache) so an
-    interrupted run (crash, closed terminal, killed process -- as
-    happened when Cursor was closed mid-run) loses at most one
-    iteration's progress, not the whole run. This is NOT a resume
-    mechanism (the search itself always starts fresh from restart 0) --
-    it only guarantees you always have the best weights found up to the
-    point of interruption, safely on disk, without waiting for the full
-    run to finish.
+    checkpoint_path: if provided, writes the best result so far to this path after EVERY iteration, so that an interrupted
+    run loses at most one iteration. This is NOT a resume mechanism; a new search always starts from restart 0.
 
-    Returns the best weights_by_label found, plus full search history for
-    later robustness/convergence diagnostics.
-    """
+    Returns the best weights_by_label found and the full search history (for the robustness and convergence checks)."""
     rng = np.random.default_rng(seed)
 
     empty_labels = [lbl for lbl in SEARCHABLE_LABELS

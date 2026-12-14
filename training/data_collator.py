@@ -1,93 +1,32 @@
-"""
-data_collator.py
+"""data_collator.py
 =================
-Combines prompt_format.py + target_format.py into actual model-ready
-training examples: input_ids, attention_mask, and labels (with masking).
+Combines prompt_format.py and target_format.py into model-ready training examples: input_ids, attention_mask and
+labels (with masking).
 
-Masking rules for the `labels` tensor (per locked decisions):
-  1. PROMPT tokens are always masked (-100) -- the model is never trained
-     to "predict" the prompt itself, only to generate the target JSON
-     that follows it. This is completely standard for causal-LM
-     instruction tuning, not specific to this project.
-  2. Within the TARGET JSON, the `explanation` field's value tokens are
-     ALSO masked (-100) -- per the locked decision that explanation is
-     not part of the training loss (see target_format.py docstring).
-     `label`, `attacker_tx`, `victim_tx`, `profit_tx`, `oracle_tx`,
-     `tx_roles` (added post-decision-log: per-transaction role tagging,
-     see target_format.py's build_tx_roles() docstring), plus the JSON
-     structural tokens (braces, keys, commas, quotes) all remain
-     unmasked and contribute to the loss. tx_roles required NO CHANGE to
-     the masking logic below -- target_format.py places it strictly
-     AFTER the explanation span, so the existing "mask only inside
-     [expl_start, expl_end)" rule already scores it correctly as
-     "everything else."
+Masking rules for the `labels` tensor:
+  1. PROMPT tokens are always masked (-100): the model is trained only to generate the target JSON that follows.
+  2. Within the TARGET JSON, the tokens of the `explanation` value are ALSO masked, as the explanation is not part
+     of the training loss (see target_format.py). `label`, `attacker_tx`, `victim_tx`, `profit_tx`, `oracle_tx`,
+     `tx_roles` and the JSON structure tokens (braces, keys, commas, quotes) stay unmasked. target_format.py places
+     tx_roles strictly AFTER the explanation span, so the rule "mask only inside [expl_start, expl_end)" covers it.
 
-IMPORTANT -- tokenizer requirement:
-  This collator relies on the tokenizer's fast (Rust-backed) implementation
-  and its `return_offsets_mapping=True` option, which maps each token back
-  to the (start, end) character span it came from in the original string.
-  This is how we convert the explanation's CHARACTER span (computed in
-  target_format.py) into the corresponding TOKEN indices to mask.
-  Llama-3.2's tokenizer is a fast tokenizer and supports this -- confirm
-  with: `tokenizer.is_fast == True` before relying on this in the real
-  run. If for some reason a slow tokenizer is loaded, offsets won't be
-  available and this collator will raise an assertion error rather than
-  silently mask the wrong tokens.
+Tokenizer requirement:
+  The collator uses a fast tokenizer and its `return_offsets_mapping=True` option, which maps each token to its
+  (start, end) character span; this converts the explanation's CHARACTER span into the TOKEN indices to mask. Llama-3.2's
+  tokenizer is fast. With a slow tokenizer the collator raises an assertion error instead of masking wrong tokens.
 
-This module is written to be tested independently of any actual model
-loading (see the __main__ self-test), so its logic can be verified before
-ever touching the GPU.
+The module can be tested without loading a model (see the __main__ self-test).
 
-===============================================================================
-FIX 2 (this cycle) -- LABEL-SPAN WEIGHT DILUTION:
+Two-term loss support:
+  The label value covers only 1-2 tokens, while a window's target holds about 150-200 scored tokens (hash fields,
+  tx_roles entries, JSON structure). In a single weighted average the label would barely influence the gradient,
+  whatever its class weight. The collator therefore also emits `label_token_mask` (1.0 for the tokens of the label value,
+  0.0 elsewhere), so that the trainer computes the label term and the role term separately and combines them:
 
-PROBLEM DIAGNOSED: the previous single-`weights`-tensor design applied a
-per-token class weight to the label span (typically 1-2 real tokens: a
-digit 0-7, or the word "benign") and a per-tag weight to each tx_roles
-entry, then combined EVERYTHING into one weighted average loss:
+      loss = alpha * label_loss + (1 - alpha) * roles_loss        (--label-loss-alpha; training/loss.py)
 
-    loss = sum(per_token_loss * per_token_weight) / sum(per_token_weight)
-
-For a window with, say, 20 transactions, the SCORED region contains
-roughly 2-5 label tokens against ~150-200 total scored tokens (4 hash
-fields + a 20-entry tx_roles dict + JSON structure, all at ~weight 1.0
-mean-normalized). This means the label weight -- however large or small
-`power` makes it -- only ever touches a small handful of tokens out of
-the whole example's loss contribution. Inverse-sqrt (or even full
-inverse-frequency) weighting on 2-5 tokens, averaged into a loss
-dominated by 150-200 other equal-weight tokens, may simply not move the
-gradient enough to prevent majority-class collapse, REGARDLESS of how
-aggressive `power` is set -- consistent with this project having tried
-BOTH power=0.5 (gentle) and power=1.0 (full) and gotten collapse both
-times: the dilution problem sits underneath the `power` knob entirely,
-so tuning `power` alone could never fix it.
-
-FIX: the collator now ALSO emits a `label_token_mask` tensor (1.0 for
-tokens inside the label's value span, 0.0 everywhere else, including
-masked/-100 positions) alongside the existing `weights` tensor. This lets
-the trainer (full_scale_train.py) compute label-span loss and
-roles-span loss as two SEPARATE, independently-normalized terms, then
-combine them with an explicit mixing coefficient
-(--label-loss-alpha, default 0.3) -- e.g.:
-
-    loss = alpha * label_loss + (1 - alpha) * roles_loss
-
-This guarantees the label prediction's influence on the gradient has a
-GUARANTEED, TUNABLE floor, independent of how many tx_roles entries or
-hash-field tokens happen to be in a given window. See
-full_scale_train.py's WeightedLossTrainer.compute_loss for the actual
-split-and-combine logic; this file's only job is to correctly EMIT the
-label_token_mask alongside the existing (renamed, for clarity)
-`roles_and_structure_weights` tensor.
-
-The existing per-tag tx_roles weighting (from class_weights.py's
-compute_tx_role_weights) is UNCHANGED and still lives inside the
-"everything else" term -- Fix 2 does not attempt to also give tx_roles
-tags their own guaranteed floor (see Fix 3 discussion in
-full_scale_train.py for why this is flagged as a secondary-order
-concern, not fixed this cycle).
-===============================================================================
-"""
+  This fixes the share of the label in the gradient, independent of the number of transactions in a window. The per-tag
+  tx_roles weights (class_weights.compute_tx_role_weights) apply inside the role term."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -107,35 +46,16 @@ def build_full_example_text(window, tokenizer, format_prompt_fn=format_prompt_ro
                              max_normal_transactions=None,
                              max_normal_attack=None, max_normal_benign=None):
     """Returns (full_text, prompt_char_len, explanation_span) for a window:
-      - full_text: the FULL chat-templated sequence (system+user turn
-        containing the prompt, followed by the assistant turn containing
-        the target JSON) -- this is what gets tokenized as one sequence.
-      - prompt_char_len: length of everything up to and including the
-        assistant-turn-start marker, in characters (used to mask
-        everything before the model's own turn out of the loss).
-      - explanation_span: (start, end) character indices of the
-        explanation VALUE, relative to the FULL text.
+      - full_text: the FULL chat-templated sequence (system and user turn with the prompt, then the assistant turn
+        with the target JSON); this is tokenized as one sequence.
+      - prompt_char_len: length of everything up to and including the assistant-turn-start marker, in characters (used
+        to mask everything before the model's own turn out of the loss).
+      - explanation_span: (start, end) character indices of the explanation VALUE, relative to the FULL text.
 
-    format_prompt_fn: which prompt-formatting function to use. Defaults
-    to the standard role-STRIPPED version (prompt_format.py). For the
-    A/B dry-run comparison (see project decision log), pass
-    prompt_format_role_visible.format_prompt instead to build Version B
-    training examples -- everything else in this function (chat
-    templating, target/explanation-span handling) stays identical between
-    the two; only which fields the model SEES in its input differs.
+    format_prompt_fn: the prompt-formatting function. Defaults to the role-stripped version (prompt_format.py).
 
-    IMPORTANT FIX (post dry-run bug): earlier versions of this function
-    concatenated prompt + target as plain text with a "\\n" separator.
-    This is WRONG for an instruct/chat model like Llama-3.2-3B-Instruct --
-    without the model's actual chat template (special tokens marking
-    where the user's turn ends and the assistant's turn begins), the
-    model has no structural signal for "stop reading input, start
-    producing output." The first real dry run confirmed this concretely:
-    generation degenerated into continuing the transaction list instead
-    of emitting JSON, because nothing marked the input/output boundary.
-    Using tokenizer.apply_chat_template() fixes this by using the exact
-    special-token structure the model was pretrained to recognize.
-    """
+    tokenizer.apply_chat_template() is required: without the model's own special tokens between the user and the assistant
+    turn, an instruct model has no signal for where the input ends and its answer begins."""
     prompt = format_prompt_fn(
         window,
         max_normal_transactions=max_normal_transactions,
@@ -171,8 +91,7 @@ def build_full_example_text(window, tokenizer, format_prompt_fn=format_prompt_ro
 def tokenize_and_mask(window, tokenizer, max_length, format_prompt_fn=format_prompt_role_stripped,
                        max_normal_transactions=None,
                        max_normal_attack=None, max_normal_benign=None):
-    """Tokenizes a single window into a training example with proper
-    label masking.
+    """Tokenizes a single window into a training example with label masking.
 
     Returns a dict: {"input_ids": [...], "attention_mask": [...], "labels": [...]}
     All three lists are the same length (<= max_length).
@@ -182,10 +101,7 @@ def tokenize_and_mask(window, tokenizer, max_length, format_prompt_fn=format_pro
       - explanation value tokens (within target) -> -100
       - everything else (target JSON structure + label/role field values) -> real token id
 
-    NEW this cycle: max_normal_transactions is passed straight through to
-    build_full_example_text() -- see that function's docstring and
-    window_filtering.py's module docstring for the correctness rationale.
-    """
+    max_normal_transactions is passed to build_full_example_text(); see the module docstring of window_filtering.py."""
     assert tokenizer.is_fast, (
         "This collator requires a FAST tokenizer (supports return_offsets_mapping). "
         f"Got a slow tokenizer ({type(tokenizer)}) -- cannot safely mask the "
@@ -256,57 +172,32 @@ def tokenize_mask_and_weight(window, tokenizer, max_length, label_weights, tx_ro
                               max_normal_transactions=None,
                               max_normal_attack=None, max_normal_benign=None):
     """Like tokenize_and_mask(), but ALSO computes:
-      - a per-token `weights` array for tx_roles + structural loss weighting
-        (renamed conceptually to "roles_and_structure_weights" -- kept as
-        `weights` in the returned dict for backward-compat with any other
-        caller, but its role in the loss has narrowed: see Fix 2 above,
-        the label span is now handled separately via `label_token_mask`)
-      - a per-token `label_token_mask` array (FIX 2): 1.0 for tokens
-        strictly inside the label's value span, 0.0 everywhere else
-        (including -100/masked positions) -- lets the trainer isolate
-        label-span loss as its own term with a guaranteed mixing-
-        coefficient floor, instead of being diluted by however many
-        tx_roles/hash-field tokens happen to also be in the example.
+      - a per-token `weights` array for the role term of the loss (tx_roles tags and JSON structure)
+      - a per-token `label_token_mask` array: 1.0 for tokens strictly inside the label's value span, 0.0 elsewhere
+        (including masked positions), so that the trainer can compute the label term on its own
 
     Args:
         label_weights: {label_value: weight} from class_weights.compute_label_weights()
-            (NOTE: keys are NORMALIZED per Fix 1 -- lookups here use
-            normalize_label(window["label"]), matching that.)
+            (keys are normalized; lookups here use normalize_label(window["label"]))
         tx_role_weights: {role_tag: weight} from class_weights.compute_tx_role_weights()
-        collect_stats: optional dict-like object (e.g. a shared Counter/dict
-            passed in by the caller) that this function will mutate in-place
-            with running diagnostic counters (FIX 6 -- see full_scale_train.py's
-            periodic stats dump). If None, no stats are collected (zero
-            overhead in the hot path when not debugging).
-        max_normal_transactions: NEW this cycle. If not None, caps the
-            number of "normal"/untagged transactions in the window before
-            building both the prompt and the target -- see
-            window_filtering.py's module docstring for the full rationale.
+        collect_stats: optional dict-like object (e.g. a shared Counter/dict) that this function updates in place with
+            diagnostic counters (see the periodic stats dump in qlora_trainer.py). None = no stats.
+        max_normal_transactions: if not None, caps the number of "normal"/untagged transactions before building
+            both the prompt and the target; see window_filtering.py.
 
-            CRITICAL BUG THIS FIX CLOSES: this function used to build
-            tx_role_by_index directly from window.get("transactions", [])
-            -- the RAW, UNFILTERED list. If capping is active, position
-            "5" in the RAW list is NOT the same transaction as position
-            "5" in the FILTERED list the model actually sees and that
-            tx_roles is keyed against. Without this fix, enabling
-            max_normal_transactions here would have silently applied the
-            WRONG tx_role weight to tokens at each position -- a serious,
-            silent training-signal corruption bug. This function now
-            builds tx_role_by_index from the SAME filtered transaction
-            list (via window_filtering.get_filtered_transactions()) that
-            prompt_format.py and target_format.py use, guaranteeing
-            consistent indexing throughout.
+            tx_role_by_index is built from the same FILTERED transaction list
+            (window_filtering.get_filtered_transactions()) that prompt_format.py and target_format.py use, not from
+            window["transactions"]: with capping, position "5" of the raw list is a different transaction than position
+            "5" of the filtered list, and the raw list would assign wrong role weights without any visible error.
 
-    Returns a dict: {"input_ids", "attention_mask", "labels", "weights",
-    "label_token_mask", ...}
-    """
+    Returns a dict: {"input_ids", "attention_mask", "labels", "weights", "label_token_mask", ...}"""
     assert tokenizer.is_fast, (
         "This collator requires a FAST tokenizer (supports return_offsets_mapping). "
         f"Got a slow tokenizer ({type(tokenizer)}) -- cannot safely mask/weight at the "
         "token level. Load the tokenizer with use_fast=True."
     )
 
-    # Reuse the existing, already-verified masking logic entirely.
+    # Reuse the masking logic of tokenize_and_mask().
     base_result = tokenize_and_mask(
         window, tokenizer, max_length, format_prompt_fn,
         max_normal_transactions=max_normal_transactions,
@@ -351,20 +242,10 @@ def tokenize_mask_and_weight(window, tokenizer, max_length, label_weights, tx_ro
         "and format_target_with_all_spans's target -- weighting would be silently wrong."
     )
 
-    # Look up this window's role weight for its OWN transactions, by
-    # position (build_tx_roles uses 1-based index == transaction order).
-    #
-    # CRITICAL FIX (this cycle): this MUST use the same FILTERED
-    # transaction list that prompt_format.py/target_format.py used to
-    # build the prompt and tx_roles target -- NOT window.get("transactions",
-    # []) directly. If max_normal_transactions capping is active, the RAW
-    # list's position "5" is a DIFFERENT transaction than the FILTERED
-    # list's position "5" -- using the raw list here would silently apply
-    # the WRONG tx_role weight to each token, a serious training-signal
-    # corruption bug that would have had NO visible symptom (no exception,
-    # no obviously-wrong output) until carefully audited. See
-    # window_filtering.py's module docstring for the full rationale this
-    # whole feature depends on.
+    # Look up the role of each transaction by position (build_tx_roles uses the 1-based transaction order).
+    # This MUST use the same FILTERED transaction list as prompt_format.py and target_format.py, not
+    # window["transactions"]: with capping, the positions of the raw list refer to other transactions. See
+    # window_filtering.py.
     from window_filtering import get_filtered_transactions
     txs = get_filtered_transactions(
         window,
@@ -380,12 +261,8 @@ def tokenize_mask_and_weight(window, tokenizer, max_length, label_weights, tx_ro
     label_value = normalize_label(window["label"])
     this_label_weight = label_weights.get(label_value, 1.0)
 
-    # FIX 6 (debug instrumentation): if this label had to fall back to the
-    # neutral weight 1.0 because it's genuinely absent from label_weights
-    # (as opposed to legitimately having weight==1.0 by coincidence), flag
-    # it -- this is the exact silent-failure shape Fix 1 targeted, so a
-    # defensive re-check here costs nothing and catches any FUTURE
-    # regression of the same class, not just the one already fixed.
+    # Flag a label that falls back to the neutral weight 1.0 because it is absent from label_weights (as
+    # opposed to a computed weight of 1.0).
     label_weight_was_fallback = label_value not in label_weights
     if collect_stats is not None:
         collect_stats.setdefault("label_weight_fallback_count", 0)
@@ -401,7 +278,7 @@ def tokenize_mask_and_weight(window, tokenizer, max_length, label_weights, tx_ro
     offsets = encoding["offset_mapping"]
 
     weights = [1.0] * len(offsets)
-    label_token_mask = [0.0] * len(offsets)  # FIX 2: separate mask, not folded into weights
+    label_token_mask = [0.0] * len(offsets)  # separate mask, not folded into weights
     n_label_tokens_found = 0
     n_tx_roles_tokens_found = 0
 
@@ -409,13 +286,9 @@ def tokenize_mask_and_weight(window, tokenizer, max_length, label_weights, tx_ro
         if tok_start == tok_end == 0 and i > 0:
             continue  # matches tokenize_and_mask's special-token handling; weight is moot, already masked
 
-        # FIX 2: label span gets its OWN mask, tracked separately from
-        # `weights` -- this token still ALSO gets weights[i] left at 1.0
-        # (not this_label_weight) since the label's class-imbalance
-        # correction is now applied via the separate label-loss term in
-        # the trainer, not by scaling this shared weights tensor. Keeping
-        # weights[i]==1.0 here avoids DOUBLE-applying the label weight if
-        # a future refactor accidentally sums both terms without care.
+        # The label span has its own mask. weights[i] stays 1.0 for this token (not this_label_weight), since the
+        # label's class weight is applied in the separate label term of the trainer; scaling it here as well would
+        # apply it twice.
         if tok_start < label_end_full and tok_end > label_start_full:
             label_token_mask[i] = 1.0
             n_label_tokens_found += 1
@@ -433,13 +306,8 @@ def tokenize_mask_and_weight(window, tokenizer, max_length, label_weights, tx_ro
         if matched_tx_roles:
             continue
 
-    # FIX 6: defensive check -- every real (non-degenerate) window should
-    # have found AT LEAST ONE label token. Zero found means either the
-    # label span computation drifted out of sync with tokenization (a
-    # real bug) or truncation cut off the label entirely (shouldn't
-    # happen given max_seq_length's documented safety margin, but windows
-    # with unusually long calldata/token_transfers content are exactly
-    # the kind of edge case worth catching here rather than downstream).
+    # Every window should have AT LEAST ONE label token. None means that the label span and the tokenization are
+    # out of step, or that truncation cut off the label.
     if n_label_tokens_found == 0:
         msg = (
             f"WARNING: zero label tokens found for window_id={window.get('window_id')} "
@@ -467,23 +335,13 @@ def tokenize_mask_and_weight(window, tokenizer, max_length, label_weights, tx_ro
 
 
 class WeightedWindowDataCollator:
-    """Like WindowDataCollator, but also produces a `weights` tensor and
-    (FIX 2) a `label_token_mask` tensor alongside input_ids/attention_mask/
-    labels, using tokenize_mask_and_weight(). Requires label_weights and
-    tx_role_weights to be precomputed once (e.g. via
-    class_weights.load_and_compute_all_weights() on the real training
-    file) and passed in at construction -- NOT recomputed per-batch,
-    since that would be wasteful and would also make weights
-    inconsistent across batches if computed on a per-batch subset
-    instead of the full training distribution.
+    """Like WindowDataCollator, but also produces a `weights` tensor and a `label_token_mask` tensor alongside
+    input_ids/attention_mask/labels, using tokenize_mask_and_weight(). label_weights and tx_role_weights are computed
+    once on the whole training file (class_weights.load_and_compute_all_weights()) and passed in at construction, so that
+    they are the same for every batch.
 
-    FIX 5 (this cycle): accepts an optional `stats` dict (shared, mutable)
-    that gets passed through to every tokenize_mask_and_weight() call, so
-    a caller (full_scale_train.py) can inspect running diagnostic counters
-    (e.g. how many examples hit a label-weight fallback, how many had zero
-    label tokens found) DURING training without needing to re-scan
-    anything after the fact.
-    """
+    `stats` (optional, shared, mutable dict) is passed to every tokenize_mask_and_weight() call, so that the caller can
+    read the diagnostic counters during training (e.g. label-weight fallbacks, examples without a label token)."""
 
     def __init__(self, tokenizer, max_length, label_weights, tx_role_weights,
                  format_prompt_fn=format_prompt_role_stripped, stats=None,
@@ -525,39 +383,14 @@ class WeightedWindowDataCollator:
         weights_batch = []
         label_token_mask_batch = []
 
-        # LEFT-PADDING (changed from right-padding -- see rationale below).
+        # LEFT-PADDING. The trainer uses `logits_to_keep` to compute logits only for the scored (trailing) region of
+        # each sequence, which is needed to fit long sequences on the GPU. With batch_size > 1, one logits_to_keep
+        # value applies to the whole batch, so the scored region of every example must end at the same final position.
+        # Padding BEFORE the content guarantees this; right-padding would not. It is also the usual padding side for
+        # decoder-only models.
         #
-        # WHY THIS CHANGED: full_scale_train.py's WeightedLossTrainer uses
-        # `logits_to_keep` to only compute logits for the SCORED (trailing)
-        # region of each sequence, which is REQUIRED (not optional) to fit
-        # on this project's GPU at real sequence lengths -- confirmed via
-        # test_logits_to_keep_fix.py. For batch_size=1, this worked
-        # regardless of padding side (no padding needed with exactly one
-        # example). But enabling batch_size > 1 (needed for real training
-        # speed -- batch_size=1 left the GPU at ~6/20GB utilized with a
-        # ~43-hour ETA on this project's real dataset size) requires every
-        # example's SCORED region to end at the SAME absolute final
-        # position across the batch, so a single logits_to_keep value
-        # (applied uniformly to the whole batch) correctly captures every
-        # example's real scored content. With right-padding (the previous
-        # behavior), padding is appended AFTER each example's real content,
-        # so shorter examples' scored regions would NOT align with longer
-        # examples' scored regions at the sequence's tail -- breaking the
-        # single-logits_to_keep-value approach. Left-padding (padding
-        # BEFORE the real content) fixes this: every example's real
-        # content, including its scored suffix, ends at the exact same
-        # final index regardless of that example's original length.
-        #
-        # This is also the standard, commonly-recommended padding side for
-        # decoder-only/causal-LM architectures in general (independent of
-        # this specific logits_to_keep concern), since it keeps the
-        # "next token to predict" always at the same relative position
-        # from the sequence's end.
-        #
-        # FIX 2: label_token_mask is padded IDENTICALLY (left-padded with
-        # 0.0, meaning "not a label token") -- so it stays aligned with
-        # labels/weights/input_ids under the same logits_to_keep tail-slice
-        # the trainer applies to everything else.
+        # label_token_mask is padded in the same way (with 0.0, "not a label token"), so it stays aligned with
+        # labels/weights/input_ids under the same tail slice.
         for ex in examples:
             pad_len = max_len_in_batch - len(ex["input_ids"])
             input_ids_batch.append([pad_id] * pad_len + ex["input_ids"])
@@ -626,14 +459,8 @@ class WindowDataCollator:
 
 if __name__ == "__main__":
     # ---- Self-test using a MOCK fast-tokenizer-like object ----
-    # We can't load the real Llama tokenizer in this sandbox (no network
-    # access to huggingface.co), so this test uses a minimal stand-in that
-    # implements just enough of the fast-tokenizer interface (character-
-    # level "tokens" with offset_mapping) to verify the MASKING LOGIC is
-    # correct. This does NOT test real Llama BPE tokenization -- that
-    # must be verified on the actual training machine (see the assertion
-    # at the top of this file requiring tokenizer.is_fast, and the
-    # dry_run_train.py script's own tokenizer smoke-test).
+    # It implements just enough of the fast-tokenizer interface (character-level "tokens" with offset_mapping) to check
+    # the MASKING LOGIC without downloading the Llama tokenizer. It does NOT test real BPE tokenization.
 
     class MockFastTokenizer:
         """Character-level mock tokenizer: each character is its own
@@ -720,11 +547,8 @@ if __name__ == "__main__":
     assert "<|user|>" not in unmasked_chars, "FAIL: chat template user marker leaked into unmasked/scored region!"
     assert "<|assistant|>" not in unmasked_chars, "FAIL: chat template assistant marker leaked into unmasked/scored region!"
 
-    # tx_roles-specific checks: added post-decision-log, verifying that
-    # NO collator code changes were needed for it to be correctly scored
-    # (target_format.py places tx_roles strictly after the explanation
-    # span, so the existing masking rule already handles it as "not
-    # prompt, not explanation" = scored).
+    # tx_roles-specific checks: target_format.py places tx_roles strictly after the explanation span, so the
+    # masking rule handles it as "not prompt, not explanation" = scored.
     assert "tx_roles" in unmasked_chars, "FAIL: tx_roles key should be unmasked (scored)"
     assert '"1": "attacker"' in unmasked_chars, "FAIL: tx_roles entry for transaction 1 (attacker) should be unmasked"
     assert '"2": "normal"' in unmasked_chars, "FAIL: tx_roles entry for transaction 2 (normal) should be unmasked"
@@ -774,9 +598,8 @@ if __name__ == "__main__":
         "FAIL: label 0 was in label_weights, should not have been a fallback"
     )
 
-    # FIX 2 checks: label_token_mask must be its OWN tensor, non-overlapping
-    # with where weights[i] != 1.0 (tx_roles positions) -- these are two
-    # DIFFERENT spans by construction (label span vs tx_roles span).
+    # label_token_mask must not overlap with the positions where weights[i] != 1.0 (tx_roles): the label span and
+    # the tx_roles span are different by construction.
     n_label_mask_set = sum(1 for m in weighted_example["label_token_mask"] if m > 0.5)
     print(f"\n  n_label_mask_set (label_token_mask == 1.0 count): {n_label_mask_set}")
     assert n_label_mask_set == weighted_example["_debug_n_label_tokens_found"], (
@@ -804,20 +627,15 @@ if __name__ == "__main__":
           f">1.0: {n_weight_gt1}  <1.0: {n_weight_lt1}  ==1.0: {n_weight_eq1}")
 
     print("\nAll tokenize_mask_and_weight() checks:")
-    # NOTE (FIX 2 changes this assertion's meaning): the label span itself
-    # no longer carries a non-1.0 weight in the `weights` tensor -- it's
-    # tracked via label_token_mask instead, and weights[i] is deliberately
-    # left at 1.0 there to avoid double-application (see design note in
-    # tokenize_mask_and_weight's docstring). So this test population (which
-    # only varies LABEL weights, not tx_role weights) should show ALL
-    # weights==1.0 in the `weights` tensor now -- the interesting signal
-    # moved to label_token_mask + _debug_label_weight_applied instead.
+    # The label span carries no weight other than 1.0 in the `weights` tensor; it is tracked via label_token_mask
+    # (see tokenize_mask_and_weight). This test population varies only LABEL weights, so ALL weights should be 1.0
+    # here, and the label weight shows in label_token_mask and _debug_label_weight_applied.
     print(f"  _debug_label_weight_applied = {weighted_example['_debug_label_weight_applied']:.3f} "
           f"(this is what the trainer will use to scale the label-loss TERM, "
-          f"not applied inside the shared `weights` tensor anymore -- see Fix 2)")
+          f"not applied inside the shared `weights` tensor)")
 
     # Reconstruct which characters got a non-1.0 weight in `weights`
-    # (should now ONLY be tx_roles-driven, never label, never prompt/explanation).
+    # (should ONLY be tx_roles-driven, never label, never prompt/explanation).
     weighted_chars = "".join(
         full_text_for_check[i] for i, w in enumerate(weighted_example["weights"])
         if w > 1.0001 or w < 0.9999
@@ -826,4 +644,4 @@ if __name__ == "__main__":
     assert "Transaction 1" not in weighted_chars, "FAIL: prompt text should never be non-1.0 weighted"
     print("  - no prompt content received a non-1.0 weight (weighting confined to tx_roles spans)")
 
-    print("\nAll class-weighting + Fix 2 (label_token_mask) checks passed.")
+    print("\nAll class-weighting + label_token_mask checks passed.")

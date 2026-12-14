@@ -1,18 +1,14 @@
-"""Continue the v23 bare/tier1-3 test outputs that were cut off at the
-200-token generation limit, so the hallucination / evidence-quality metrics
-(trust_metrics.py) can be computed on full-length answers.
+"""Continue the tier 0-3 test outputs that were cut off at the 200-token generation limit, so that the hallucination
+and evidence metrics (trust_metrics.py) can be computed on full-length answers.
 
-Accuracy is NOT touched: for every window the saved 200-token text is kept
-verbatim and the model only continues it (greedy, same model / prompt /
-templating as eval_routed_tiers.py) up to 1024 new tokens in total. The label
-field is emitted in the first tokens, so `true`/`pred` are copied unchanged
-from the original raw files. Originals in results/ are only read.
+Accuracy is not touched: for every window the saved 200-token text is kept verbatim and the model only continues it
+(greedy; same model, prompt and templating as evaluate_model.py) up to 1,024 new tokens in total. The label field is
+emitted in the first tokens, so `true`/`pred` are copied unchanged from the original raw files, which are only read.
 
 Output: results/full_length_trust_v23/
   v23_<cond>_cont.jsonl     continued windows (resumable)
-  v23_<cond>_full_raw.jsonl original complete + continued, one row per window
-  v23_<cond>_full_trust.json trust_metrics.compute() result
-"""
+  v23_<cond>_full_raw.jsonl complete and continued outputs, one row per window
+  v23_<cond>_full_trust.json trust_metrics.compute() result"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

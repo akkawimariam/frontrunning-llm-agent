@@ -1,33 +1,13 @@
-"""
-Phase 1 -> Phase 2 bridge: converts empirical frequencies into normalized
-initial weights, for all 8 labels, reading directly from the unified
-Phase 1 output (phase1_empirical_frequency_all_labels.json).
+"""Phase 1 -> Phase 2 bridge: converts the empirical frequencies (phase1_empirical_frequency_all_labels.json) into
+normalized initial weights, for all 8 labels.
 
-REPLACES the old 3-label version, which:
-  - only handled displacement/insertion/suppression (hardcoded)
-  - read a flat `raw_counts` dict that no longer matches the current
-    Phase 1 output shape (`overlay_heuristic_frequencies`, with
-    `corrected_frequency_percent` per heuristic, some of which are None)
-  - had no concept of N/A heuristics at all -- would have crashed or
-    silently miscomputed on any None value
-
-KEY DESIGN DECISIONS:
-  1. `overlay_heuristic_frequencies` contains every label's real detection
-     heuristics. All eight labels derive initial weights from this single
-     scored set.
-  2. A heuristic with `corrected_frequency_percent == None` (100% N/A for
-     that label -- structurally inapplicable) is EXCLUDED from that
-     label's weight computation entirely, not treated as 0. This mirrors
-     the same N/A-vs-False principle applied throughout Phase 1.
-  3. Weights are normalized to sum to 1.0 ONLY over the applicable
-     (non-N/A) heuristics for that label -- a label with fewer applicable
-     heuristics still gets weights that sum to 1,
-     they're just spread over a smaller heuristic set.
-  4. A label whose overlay is unexpectedly empty produces an empty
-     weights dict with a clear warning, not a crash.
-     Under the current unified design this indicates missing scored
-     heuristics and must be investigated before Phase 2.
-"""
+  1. `overlay_heuristic_frequencies` contains every label's detection heuristics; all labels derive their initial
+     weights from it.
+  2. A heuristic with `corrected_frequency_percent == None` (100% N/A for that label, i.e. structurally
+     inapplicable) is EXCLUDED from that label's weights, not treated as 0.
+  3. Weights are normalized to sum to 1.0 over the applicable (non-N/A) heuristics of the label.
+  4. A label whose overlay is unexpectedly empty gives an empty weights dict with a clear warning; it must be
+     investigated before Phase 2."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

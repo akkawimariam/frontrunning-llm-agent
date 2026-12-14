@@ -1,16 +1,13 @@
-"""RAFT prompt assembly. Injects a RETRIEVED CONTEXT block between the system
-instructions and the window, at one of 4 tier levels (content ablation):
+"""Prompt assembly with retrieved knowledge. Places a RETRIEVED CONTEXT block between the system instructions and the window,
+at one of 4 knowledge tiers:
 
-  tier 0  bare                         -- no retrieved context
-  tier 1  + heuristic checklist(s)     -- for the label(s) the k neighbours carry
-  tier 2  + 9-label definition glossary
-  tier 3  + k neighbour worked-examples
+  tier 0  bare: no retrieved context
+  tier 1  definitions, heuristic checklist(s) and disambiguation rules of the candidate label(s)
+  tier 2  + Monte Carlo heuristic weights
+  tier 3  + mutual-information findings and worked examples from the training windows
 
-Uniform structure for every label: retrieval decides WHICH heuristic(s) get
-injected (that is what makes it retrieval-augmented). For labels where
-retrieval precision is low the injected heuristic is often the wrong one --
-and the tier ablation is meant to reveal exactly that.
-"""
+The candidate labels come from router.route() (format_prompt_routed, used for the released model). build_context() is the
+neighbour-based variant, in which the labels of the k nearest training windows are the candidates."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -23,8 +20,7 @@ import router as content_router
 
 WORKED_EXAMPLES_K = 3  # total examples per window at tier3, split across candidates
 
-# ---- v17's original thin checklists, kept only as a fallback reference --
-# (superseded by HEURISTICS_V18 below, which build_context() actually uses). ----
+# ---- Short checklists per label. build_context() and the routed prompt use HEURISTICS_V18 from kb_loader. ----
 HEURISTICS = {
     "0": ("Displacement (L0): attacker tx is BEFORE the victim, same or <=2 blocks; "
           "attacker gasPrice >= victim's and usually within 1-3x (often near-identical "
@@ -129,13 +125,10 @@ def _stable_index_seed(window: dict, label: str) -> int:
 
 
 def pick_worked_examples(candidates: list, store: dict, current_window: dict, k: int = WORKED_EXAMPLES_K) -> list:
-    """Routed replacement for k-NN neighbour search: for each candidate label
-    (0-2, ranked by content_router.route()), pull example windows from that
-    label's pool in `store` (dict: label -> list of TRAIN windows), picked
-    deterministically by _stable_index_seed. The first candidate gets the
-    larger share of k when candidates don't divide evenly. Excludes the
-    current window from its own examples (self-leakage guard -- only matters
-    when rendering a TRAIN row during training, a harmless no-op otherwise)."""
+    """For each candidate label (0-2, ranked by router.route()), pull example windows from that label's pool in `store`
+    (dict: label -> list of TRAIN windows), picked deterministically by _stable_index_seed. The first candidate gets the
+    larger share of k when candidates don't divide evenly. Excludes the current window from its own examples (matters only
+    when rendering a TRAIN row)."""
     if not candidates or not store:
         return []
     cur_id = current_window.get("window_id")
@@ -167,17 +160,13 @@ def build_context(neighbours, train_windows_by_id, tier: int) -> str:
             labels_seen.append(nb["label"])
     labels_set = set(labels_seen)
     parts = ["--- RETRIEVED CONTEXT ---"]
-    # tier 1: heuristic checklist(s) for the neighbour label(s) -- v18 content
-    # (richer per-label definitions + hard gates, replacing v17's one-paragraph
-    # HEURISTICS dict; see raft_kb_v18.py).
+    # tier 1: definitions, heuristic checklist(s) and hard gates for the neighbour label(s) (see kb_loader.py).
     hchunks = [HEURISTICS_V18[l] for l in labels_seen if l in HEURISTICS_V18]
     if hchunks:
         parts.append("Relevant attack heuristics (from structurally similar past cases):")
         parts.extend(f"- {c}" for c in hchunks)
-    # explicit tie-break rules for confusable label pairs seen among neighbours
-    # -- this is what v17 was missing: the checklist above states each label's
-    # OWN signature but never tells the model which one wins when a window is
-    # plausible under two labels at once.
+    # explicit tie-break rules for confusable label pairs seen among the neighbours: the checklist states each
+    # label's own signature, these rules state which label wins when a window is plausible under two labels.
     dis = disambiguation_for(labels_set)
     if dis:
         parts.append("Disambiguation rules (apply BEFORE deciding the label):")
@@ -185,14 +174,10 @@ def build_context(neighbours, train_windows_by_id, tier: int) -> str:
     # tier 2: + glossary
     if tier >= 2:
         parts.append(LABEL_GLOSSARY)
-    # tier 3: + worked examples -- EXCEPT for the 0/1 (Displacement/Insertion)
-    # confusable pair, where v17's tier-ablation measured worked examples
-    # making things WORSE, not better (L0 F1 0.260->0.187, L1 0.687->0.660,
-    # tier1->tier3): the retrieved neighbours for these windows are dominated
-    # by the same tx-count/shape confound the model already over-indexes on,
-    # so showing more of them reinforces the shortcut instead of correcting
-    # it. The disambiguation rule above is the intended fix for this pair;
-    # worked examples stay enabled for every other label-set, where tier3
+    # tier 3: + worked examples, except for the 0/1 (displacement/insertion) pair: in a tier ablation, worked
+    # examples lowered F1 for this pair (L0 0.260 -> 0.187, L1 0.687 -> 0.660 from tier 1 to tier 3), because the
+    # neighbours share the transaction count and window shape the model already over-relies on. The disambiguation
+    # rule above covers this pair. For L3, L6 and L7 tier 3 gave a gain, so examples stay enabled elsewhere.
     # measured a real gain (L3/L6/L7 all improved under tier3).
     if tier >= 3 and not (labels_set & {"0", "1"}):
         parts.append("Worked examples (nearest labelled windows):")
@@ -207,32 +192,22 @@ def build_context(neighbours, train_windows_by_id, tier: int) -> str:
 
 
 def build_context_routed(window: dict, tier: int = 1, store: dict = None) -> str:
-    """2026-09-21 replacement for build_context(): candidate labels come from
-    content_router.route() (structural features on the transactions
-    themselves), not a similarity search over training neighbours. This is
-    what makes it single-pass: routing needs no prior model call and no
-    embedding search, so it can run BEFORE the one generate() call, live and
-    in training, identically.
+    """Build the context block for a window. The candidate labels come from router.route(), i.e. from structural
+    features of the transactions themselves, not from a similarity search over training windows. Routing needs no
+    model call and no embedding search, so it runs before the single generate() call, identically in training,
+    evaluation and live detection.
 
-    tier 1 (default, always attached): label definitions + heuristic
-      checklist for the routed candidate label(s), plus any disambiguation
-      rule whose label-set overlaps the candidates (this is where the new
-      L2-vs-benign / L2-vs-0 rules fire automatically, every window, not
-      only on escalation).
+    tier 1: label definitions and heuristic checklist for the routed candidate label(s), plus every
+      disambiguation rule whose label set overlaps the candidates.
     tier 2: + Monte Carlo heuristic weights for the same candidates.
-    tier 3: + MI/co-occurrence relationships for the same candidates, +
-      worked examples picked by the SAME routed candidates when `store` is
-      given (dict: label -> list of TRAIN windows) -- reinstated
-      2026-09-22, see pick_worked_examples.
+    tier 3: + MI/co-occurrence relationships for the same candidates, + worked examples picked by the same
+      candidates when `store` is given (dict: label -> list of TRAIN windows); see pick_worked_examples.
 
-    Takes the full window (not just its transactions) because worked-example
-    selection needs the window's own identity (window_id) for deterministic,
-    reproducible picks -- see _stable_index_seed.
+    Takes the full window (not just its transactions) because the worked-example selection needs the window_id for
+    deterministic, reproducible picks (see _stable_index_seed).
 
-    Returns "" (no context block) when the router finds no structural
-    signal -- the model decides from the transactions alone, same as bare,
-    for windows with nothing distinctive to route on.
-    """
+    Returns "" (no context block) when the router finds no structural signal; the model then decides from the
+    transactions alone."""
     if tier <= 0:
         return ""
     candidates = content_router.route(window.get("transactions") or [])
@@ -241,18 +216,14 @@ def build_context_routed(window: dict, tier: int = 1, store: dict = None) -> str
 
 def build_context_from_candidates(candidates: list, tier: int, store: dict = None,
                                    current_window: dict = None) -> str:
-    """The candidate -> context-block rendering half of build_context_routed(),
-    split out so eval's corrupted-context condition can render the SAME KB
-    lookup / tier logic for a label list that did NOT come from route() --
-    e.g. a confusable label swapped in for the causal-dependency check --
-    without duplicating (and risking drifting from) this logic.
+    """The candidate -> context-block rendering half of build_context_routed(), kept separate so that the
+    evaluation's corrupted-context condition can render the same knowledge and tier logic for a label list that did
+    not come from route(), e.g. a confusable label.
 
-    store / current_window: optional, only used for tier3 worked examples
-    (see pick_worked_examples). Omitting store keeps tier3 as heuristics +
-    weights + MI only, no examples -- the pre-2026-09-22-reinstatement
-    behaviour, still valid for callers that don't have a store handy."""
-    # 2026-10-01 feedback loop: learned rules + verified false-alarm examples delivered through the RAG block
-    # (no-op unless env CLEAN_LOOP_RULES is set; see learned_rag.py)
+    store / current_window: optional, used only for the tier-3 worked examples (see pick_worked_examples). Without a
+    store, tier 3 is heuristics + weights + MI only."""
+    # feedback loop: learned rule texts and verified false-alarm examples delivered through the same block
+    # (no-op unless the environment variable CLEAN_LOOP_RULES is set; see learned_rules.py)
     try:
         import learned_rules as learned_rag
         _learned = learned_rag.learned_sections(candidates, current_window)
@@ -280,14 +251,9 @@ def build_context_from_candidates(candidates: list, tier: int, store: dict = Non
         if mchunks:
             parts.append("Mutual-information / co-occurrence findings (per label):")
             parts.extend(f"- Label {l}:\n{MI_V18[l]}" for l in candidates if l in MI_V18)
-        # Worked examples -- reinstated 2026-09-22, now picked by ROUTING
-        # (which label(s) content_router found) instead of embedding
-        # similarity search: see pick_worked_examples. Suppressed for the
-        # 0/1 confusable pair only, same as the old k-NN system measured
-        # (worked examples made L0/L1 WORSE there: L0 F1 0.260->0.187,
-        # tier1->tier3) -- the disambiguation rule above is the intended
-        # fix for that pair; examples stay enabled for every other
-        # label-set, where tier3 measured a real gain (L3/L6/L7).
+        # Worked examples, picked by the routed candidate label(s); see pick_worked_examples. Suppressed for the 0/1
+        # pair only: in a tier ablation worked examples lowered F1 there (L0 0.260 -> 0.187 from tier 1 to tier 3), and
+        # the disambiguation rule above covers this pair.
         if store and current_window is not None and not (set(candidates) & {"0", "1"}):
             examples = pick_worked_examples(candidates, store, current_window)
             if examples:

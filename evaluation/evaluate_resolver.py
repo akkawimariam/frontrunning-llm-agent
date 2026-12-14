@@ -1,7 +1,7 @@
-"""Score role naming: the v23 model's own fields vs the role resolver.
+"""Score role naming: the model's own fields vs the role resolver.
 
   --split val   : resolver only, gold labels (development; the test split is not read)
-  --split test  : run ONCE at the end. For each v23 condition (bare, tier1-3, full-length answers) the windows whose
+  --split test  : run ONCE at the end. For each condition of the model (bare, tier1-3, full-length answers) the windows whose
                   label the model got right are scored, comparing the model's named transactions with the resolver's.
                   The label is never changed, so detection accuracy is untouched.
 

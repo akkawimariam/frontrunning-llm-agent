@@ -1,21 +1,12 @@
-"""Structural content router (2026-09-21): decides which 1-2 candidate labels'
-KB content to attach to a window, computed PURELY from its transactions --
-no window-builder metadata (_live_construction.family) needed. Works
-identically on training windows (which never carried that metadata, see
-mev-classifier retrain notes) and live windows, which is the point: one
-routing function, one code path, both sides.
+"""Structural content router: decides which 1-2 candidate labels' knowledge to attach to a window, computed only
+from its transactions. No window-builder metadata is needed, so it works identically on training windows and live
+windows: one routing function for both.
 
-This replaces the live builder-family lookup that was the original plan --
-family strings aren't available on stored training data and don't survive
-the v6 build pipeline. Structural features computed straight from the
-transaction list are universally available and, if anything, more precise
-than family (a single family like ea_gasclone already spans two real
-labels; a structural check can look at the actual gas-efficiency numbers).
+Structural features are also more precise than the builder family (one family such as ea_gasclone spans two labels,
+while a structural check can look at the actual gas-efficiency numbers).
 
-Returns candidate label(s), ranked, cheapest evidence first. Deliberately
-conservative: routes to 1-2 labels, defers to the model + attached KB
-content for the final call, never decides the label itself here.
-"""
+Returns the candidate label(s), ranked, cheapest evidence first. Deliberately conservative: it routes to 1-2 labels and
+leaves the decision to the model and the attached knowledge."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -31,49 +22,29 @@ LIQUIDATION_SELECTORS = {
     "0xf5e3c462",  # Compound liquidateBorrow
     "0xc32e7202",  # Compound seize
 }
-# Oracle price-update selector. 2026-09-24: added after tier-ablation regression
-# analysis found LIQUIDATION_SELECTORS alone routed only 0.3% of real L6 windows
-# to their own label (300/300 test windows use a proxy call for the actual
-# liquidation -- selector 0x00000000 -- exactly as L6's own heuristic text
-# warns: "often via a proxy, so NO LiquidationCall event"). This selector is
-# the oracle price-update call, present in 100% of L6 windows -- reliable as a
-# TRIGGER, but NOT specific enough to be the sole signal (also present in 67%
-# of real L7 windows, plus smaller counts elsewhere) -- verified those other
-# occurrences are all "normal"-role filler, not the actual attack tx. Kept
-# returning the SAME ["7","6"] pair as the liquidation-selector branch on
-# purpose: the existing {6,7} disambiguation rule (raft_kb_v18.py) already
-# exists specifically to split this pair -- the router's job here is getting
-# both labels INTO that bucket reliably, not perfectly discriminating them
-# itself. Checked AFTER mint-selector routing (below) so the already-fixed
-# L3/L4 windows that incidentally also contain this generic selector keep
-# their correct, more specific routing.
+# Oracle price-update selector. In the tier ablation on the test windows, LIQUIDATION_SELECTORS alone routed only
+# 0.3% of the L6 windows to their own label: all 300 L6 test windows use a proxy call for the liquidation
+# (selector 0x00000000). This selector is the oracle price-update call and is present in 100% of the L6 windows. It
+# is not specific to L6 (also present in 67% of L7 windows and in a few others, there only on "normal"
+# transactions), so it returns the same ["7","6"] pair as the liquidation-selector branch, and the {6,7}
+# disambiguation rule in kb_loader.py separates the two. Checked AFTER the mint selectors (below), so that L3/L4
+# windows that also contain this selector keep their more specific routing.
 ORACLE_SELECTORS = {"0xc9807539"}
-# ERC-721/1155 mint-shaped selectors (common patterns; approximate on purpose).
-# 2026-09-24: added 0xefef39a1 -- found via tier1 ablation regression analysis
-# that the original 4 selectors matched essentially none of the real L3 (NFT
-# mint sniping) test windows (0.9% routed to their own label); 0xefef39a1 is
-# the actual dominant mint selector in this dataset (100% of L3 windows,
-# near-zero cross-contamination into other labels -- verified before adding).
-# Also added 0xab834bab -- same investigation found it in 100% of real L4 (NFT
-# Buy Displacement) windows (was 3.7% self-routed); its cross-label
-# appearances (L6/L5/L3/L0/L1/benign) are all "normal"-role filler, never the
-# actual role tx -- verified before adding, same as 0xefef39a1.
+# ERC-721/1155 mint and NFT purchase selectors (common patterns; approximate on purpose). In the tier ablation on the
+# test windows, the first four selectors routed only 0.9% of the L3 windows to their own label; 0xefef39a1 is the
+# dominant mint selector of this dataset (100% of L3 windows, almost absent from other labels). 0xab834bab is present
+# in 100% of the L4 windows (3.7% routed to their own label without it); in other labels it appears only on
+# "normal" transactions.
 MINT_SELECTOR_HINTS = {"0x40c10f19", "0xa0712d68", "0x1249c58b", "0x6a627842", "0xefef39a1", "0xab834bab"}
 
 
 def _mint_selector_pair(txs, hints=None):
-    """True only if some hinted mint selector has BOTH a successful and a
-    failed transaction sharing that EXACT selector (L3/L4's real signature:
-    a specific successful call and a specific reverted competitor with
-    near-identical calldata) -- not just any single incidental occurrence.
+    """True only if one mint selector has BOTH a successful and a failed transaction sharing that exact selector (the
+    signature of L3/L4: a successful call and a reverted competitor with near-identical calldata).
 
-    2026-09-24: a lone-occurrence check (any selector in txs) correctly
-    routes ~100% of real L3/L4 windows, but the mint selectors turned out to
-    also appear as ordinary "normal"-role filler in a meaningful slice of L6
-    windows (220/1397 train windows lost their oracle-selector routing to
-    this filler once the mint check was given priority). Requiring a real
-    success+revert pair on the SAME selector keeps 99-100% of true L3/L4
-    routing (verified) while cutting that L6 false-interception by ~85%."""
+    A single occurrence is not enough: the mint selectors also appear on "normal" transactions of some L6 windows
+    (220 of 1,397 train windows), which would hide their oracle selector. The pair requirement keeps 99-100% of the
+    L3/L4 routing and removes about 85% of those L6 interceptions."""
     hints = hints if hints is not None else MINT_SELECTOR_HINTS
     by_sel = {}
     for t in txs:
@@ -117,14 +88,11 @@ def _gasprice(t):
 
 
 def _gas_clone_pair(txs):
-    """L0 signal (added 2026-09-22, coverage fix): an earlier tx with
-    gasPrice >= a later FAILED tx's gasPrice, within 3x, no more than 4
-    positions apart. Transactions arrive already chronologically sorted
-    (event_anchored_window.py sorts the packed bag by (blockNumber,
-    transactionIndex) before returning it -- true for both live and training
-    windows), so list position is a valid proxy for block/tx-index distance.
-    Matches the core L0 heuristic (gas-clone timing, victim reverts) without
-    requiring same/different `to` -- that distinction is the model's job."""
+    """L0 signal: an earlier tx with gasPrice >= a later FAILED tx's gasPrice, within 3x, no more than 4 positions
+    apart. Transactions arrive sorted by (blockNumber, transactionIndex), in live and in training windows
+    (event_anchored_window.py), so the list position is a valid proxy for the distance. Matches the core L0
+    heuristic (gas-clone timing, victim reverts) without requiring the same or a different `to`; that distinction
+    is left to the model."""
     n = len(txs)
     for j in range(n):
         v = txs[j]
@@ -141,17 +109,12 @@ def _gas_clone_pair(txs):
 
 
 def _sandwich_bracket(txs):
-    """L1 signal: an earlier tx X and a later tx Z share BOTH `from` and `to`
-    (attacker's buy/sell legs), with a different-sender tx Y strictly between
-    them (the victim's own trade), and the attacker's first leg gasPrice >=
-    the victim's (front-run gate). Deliberately does NOT require Y's `to` to
-    match X/Z's -- checked against ground-truth L1 roles (2026-09-22): only
-    17/1400 true windows have the victim calling the same contract as the
-    attacker's legs, but 763/1400 have the attacker legs sharing from+to with
-    the victim correctly positioned between them once that same-`to`
-    requirement on the victim is dropped. (The other ~45% of L1 windows use a
-    different wallet per attacker leg -- not recoverable from from/to alone;
-    this is the honest structural ceiling, not a bug.)"""
+    """L1 signal: an earlier tx X and a later tx Z share BOTH `from` and `to` (the attacker's buy and sell legs), with
+    a different-sender tx Y strictly between them (the victim's trade), and the attacker's first leg pays at least the
+    victim's gasPrice. Does NOT require Y's `to` to match X and Z: in the labelled L1 windows only 17 of 1,400 victims
+    call the same contract as the attacker's legs, while 763 of 1,400 windows satisfy the condition without that
+    requirement. The other ~45% of L1 windows use a different wallet per attacker leg, which cannot be recovered from
+    from/to alone."""
     n = len(txs)
     for i in range(n):
         xi = txs[i]
@@ -174,12 +137,9 @@ def _sandwich_bracket(txs):
 
 
 def _auction_rebid_pair(txs):
-    """L5 signal: two txs, different senders, calling the SAME `to` (the
-    auction contract), within 3 positions of each other. Checked against
-    ground-truth L5 roles (2026-09-22): 309/309 true windows have
-    attacker_tx and victim_tx sharing `to` exactly -- the generic
-    concentration check below often misses these because the window also
-    carries unrelated padding txs that dilute the >=80% `to`-share ratio."""
+    """L5 signal: two txs from different senders calling the SAME `to` (the auction contract), within 3 positions of
+    each other. In the labelled L5 windows, attacker_tx and victim_tx share `to` in 309 of 309 cases; the generic
+    concentration check below often misses them because unrelated transactions dilute the >=80% `to` share."""
     n = len(txs)
     for i in range(n):
         xi = txs[i]
@@ -224,17 +184,10 @@ def route(transactions: list) -> list[str]:
     if n < 2:
         return []
 
-    # ---- NFT mint-shaped (L3, L4) -- checked BEFORE the liquidation/oracle
-    # branch below on purpose: ORACLE_SELECTORS is a broad, generic selector
-    # that also shows up incidentally in some real L3/L4 windows (as filler,
-    # never the actual role tx) -- running the specific, high-precision mint
-    # check first protects their correct routing from being overridden.
-    # Requires a real success+revert PAIR on the same selector (see
-    # _mint_selector_pair), not just any lone occurrence -- the mint
-    # selectors themselves turned out to also appear as ordinary filler in
-    # some L6 windows, and a pair requirement is what actually separates
-    # "genuine mint-sniping pair present" from "selector incidentally
-    # present as normal traffic". ----
+    # ---- NFT mint-shaped (L3, L4): checked BEFORE the liquidation/oracle branch below, because ORACLE_SELECTORS is
+    # a generic selector that also appears on "normal" transactions of some L3/L4 windows. Requires a
+    # success + revert PAIR on the same selector (see _mint_selector_pair), because the mint selectors also appear
+    # as ordinary traffic in some L6 windows. ----
     if _mint_selector_pair(txs):
         return ["3", "4"]
 
@@ -247,27 +200,21 @@ def route(transactions: list) -> list[str]:
     if cluster >= 2:
         return ["2", "0"]  # L2's own signature, but check L0 too (adjacent confusion)
 
-    # ---- sandwich bracket (L1): attacker legs bracket a different-sender tx
-    # on the same contract -- added 2026-09-22, coverage fix (L1 was 7%). ----
+    # ---- sandwich bracket (L1): attacker legs bracket a different-sender tx on the same contract. ----
     if _sandwich_bracket(txs):
         return ["1", "7"]
 
-    # ---- gas-clone pair (L0): earlier tx gas-clones a later reverted tx --
-    # added 2026-09-22, coverage fix (L0 was 3%). Checked after the sandwich
-    # bracket since a true L1 window can also contain a gas-close pair among
-    # its legs; the bracket is the more specific signal. ----
+    # ---- gas-clone pair (L0): an earlier tx gas-clones a later reverted tx. Checked after the sandwich bracket,
+    # since an L1 window can also contain a gas-close pair among its legs; the bracket is the more specific signal. ----
     if _gas_clone_pair(txs):
         return ["0", "1"]
 
-    # ---- atomic bundle (L7): one tx's gas usage dwarfs the rest -- added
-    # 2026-09-22, coverage fix (L7 was 8%). ----
+    # ---- atomic bundle (L7): one tx's gas usage dwarfs the rest. ----
     if _atomic_bundle_tx(txs):
         return ["7", "1"]
 
-    # ---- auction rebid pair (L5): same `to`, different sender, close
-    # position -- added 2026-09-22, coverage fix (L5 was 80%). Broadest of
-    # the new checks (any close same-contract pair matches), so it stays
-    # last, right before the generic fallback. ----
+    # ---- auction rebid pair (L5): same `to`, different sender, close position. The broadest check (any close
+    # same-contract pair matches), so it comes last, right before the generic fallback. ----
     if _auction_rebid_pair(txs):
         return ["5", "4"]
 

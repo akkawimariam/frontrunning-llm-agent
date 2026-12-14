@@ -1,69 +1,27 @@
-"""
-class_weights.py
+"""class_weights.py
 ==================
-Computes INVERSE-SQRT-FREQUENCY class weights for two distinct imbalances
-in this project's data, per the project decision log:
+Computes class weights (inverse frequency to the power 0.5 by default) for two distinct imbalances:
 
-  1. WINDOW-LEVEL label imbalance -- even after downsample.py's stratified
-     reduction of Label 1, real train counts remain imbalanced (Label 1
-     at ~5,251 vs Label 5 at ~309 -- roughly 17x). Rather than downsample
-     further (found to cost too much real Label 1 data for too small a
-     ratio improvement -- see project discussion), this is corrected via
-     loss weighting instead.
+  1. WINDOW-LEVEL label imbalance: the training split holds far more windows of the common labels than of the
+     rarest one. Corrected through the loss rather than by further down-sampling, which would cost real data.
 
-  2. tx_roles TAG-LEVEL imbalance -- WITHIN almost every window, "normal"
-     heavily dominates the attacker/victim/profit/oracle tags (most
-     transactions in any window are background noise, by design). This
-     is a SEPARATE imbalance from (1) and needs its own weighting,
-     computed at the tag level, not the window level.
+  2. tx_roles TAG-LEVEL imbalance: WITHIN almost every window, "normal" dominates the
+     attacker/victim/profit/oracle tags, as most transactions are background. This needs its own weighting,
+     computed at the tag level.
 
 WHY INVERSE-SQRT, NOT PLAIN INVERSE FREQUENCY:
-  Plain inverse frequency on the real label distribution produces a
-  17x weight ratio (rarest class vs most common) -- aggressive enough,
-  combined with LoRA's limited adapter capacity and relatively few
-  gradient steps versus full fine-tuning, to risk destabilizing training
-  on the COMMON classes for the sake of the rare ones. Inverse-sqrt
-  compresses this to ~4x, a meaningful correction without that
-  volatility risk. This is also the standard default in the imbalanced-
-  classification literature for exactly this reason.
+  Plain inverse frequency gives the rarest class a very large weight, which can destabilise training on the
+  common classes given the limited capacity of a LoRA adapter. The inverse square root compresses the ratio and
+  is a standard choice for imbalanced classification.
 
-WEIGHTS ARE COMPUTED FROM REAL DATA, NOT HARDCODED:
-  Both weighting schemes are derived by scanning the actual training
-  file at runtime (see compute_label_weights / compute_tx_role_weights
-  below) -- never hardcoded guessed numbers, so they stay correct if the
-  underlying data changes (e.g. after any future re-balancing).
+WEIGHTS ARE COMPUTED FROM THE DATA, NOT HARDCODED:
+  Both schemes are derived from the training file at runtime (compute_label_weights / compute_tx_role_weights).
 
-===============================================================================
-FIX 1 (this cycle): compute_label_weights() now calls normalize_label() on
-every raw label BEFORE counting, exactly matching what
-tokenize_mask_and_weight() (data_collator.py) does when it LOOKS UP a
-window's weight at training time via normalize_label(window["label"]).
-
-Why this matters: BEFORE this fix, compute_label_weights() counted
-w.get("label") RAW -- no normalization. If the raw label field was ever
-stored inconsistently across the pipeline (e.g. "benign" vs "Benign" vs
-" benign", or a numeric label stored as a string "3" instead of int 3
-somewhere upstream), this would silently create SEPARATE dict keys for
-what should be the same logical class. Since the LOOKUP at training time
-always goes through normalize_label() and therefore always asks for the
-single canonical key (e.g. "benign", or int 3), a raw/un-normalized
-weights dict could easily have computed a weight under a DIFFERENT key
-than the one ever looked up -- meaning label_weights.get(label_value, 1.0)
-would silently fall back to the neutral weight 1.0 for that class, with
-NO exception raised anywhere. This is a genuinely dangerous silent-failure
-shape: training proceeds normally, nothing crashes, and the model simply
-never receives the intended class-imbalance correction for whichever
-label(s) happened to hit this mismatch -- which looks exactly like "the
-weighting isn't strong enough" rather than "the weighting silently isn't
-applied," and is a very plausible contributor to this project's two
-previous collapsed runs.
-
-Fix is a single import + one line change (see compute_label_weights below).
-This guarantees the weight-computation key space and the weight-lookup
-key space can never diverge, regardless of any casing/type inconsistency
-upstream in the raw data.
-===============================================================================
-"""
+LABEL NORMALIZATION:
+  compute_label_weights() calls normalize_label() on every raw label BEFORE counting, exactly as
+  tokenize_mask_and_weight() (data_collator.py) does when it looks up a window's weight. The keys used to compute
+  the weights and the keys used to look them up can therefore never differ. Without this, an inconsistent raw label
+  ("Benign", " benign", or "3" instead of 3) would silently fall back to the neutral weight 1.0."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -77,34 +35,14 @@ from target_format import normalize_label
 
 
 def _inverse_sqrt_weights(counts: dict, power: float = 0.5) -> dict:
-    """Given {class: count}, returns {class: weight} using
-    INVERSE-FREQUENCY-TO-THE-POWER-OF-`power`, normalized so the MEAN
-    weight across classes is 1.0 (so total loss magnitude stays roughly
-    comparable to an unweighted loss, rather than uniformly scaling
-    everything up or down).
+    """Given {class: count}, returns {class: weight} using INVERSE-FREQUENCY-TO-THE-POWER-OF-`power`, normalized so
+    that the MEAN weight across classes is 1.0 (the total loss magnitude stays comparable to an unweighted loss).
 
-    power=0.5 (the ORIGINAL default, kept for backward compatibility)
-      -> inverse-SQRT frequency, the gentler correction this project
-      started with (compresses a 17x raw imbalance ratio down to ~4x).
+    power=0.5 (default, used for the reported model) -> inverse-SQRT frequency, the gentler correction.
+    power=1.0 -> full inverse frequency (uncompressed ratio).
 
-    power=1.0 -> full inverse frequency (the raw 17x ratio, uncompressed).
-
-    HISTORY (see project decision log / handoff brief for full detail):
-    Run 1 used power=0.5 and collapsed to majority-class prediction
-    (Label 1, ~29% of train) with 0% recall elsewhere, despite a
-    seemingly converged val loss. Run 2 tried power=1.0 (the more
-    aggressive, uncompressed correction) and made things WORSE --
-    total collapse to one fixed degenerate output regardless of input.
-    Neither weighting strength alone fixed majority-class collapse,
-    which is why (per Fix 2 in data_collator.py / full_scale_train.py
-    this cycle) the token-level DILUTION of the label weight's
-    influence within each example's total scored-token budget is now
-    also being addressed directly, rather than continuing to treat
-    `power` as the only lever. Current plan: revert to power=0.5 on
-    the newly re-split, re-downsampled data (final_merged_splits_v2),
-    now WITH the dilution fix and the weight-key fix (this file)
-    active, before considering touching `power` again.
-    """
+    The weight only scales the label term of the loss. Its share of the gradient is set separately by
+    --label-loss-alpha (see data_collator.py and loss.py)."""
     n_classes = len(counts)
     total = sum(counts.values())
     if total == 0 or n_classes == 0:
@@ -118,22 +56,12 @@ def _inverse_sqrt_weights(counts: dict, power: float = 0.5) -> dict:
 
 
 def compute_label_weights(windows: list, power: float = 0.5) -> dict:
-    """Scans a list of raw window dicts and returns {label_value: weight}
-    (label_value as returned by normalize_label() -- int 0-7 or the
-    canonical string "benign") using inverse-frequency-to-the-power-of-
-    `power`.
+    """Scans a list of raw window dicts and returns {label_value: weight} (label_value as returned by
+    normalize_label(): int 0-7 or the string "benign") using inverse-frequency-to-the-power-of-`power`.
 
-    FIX 1: labels are normalized via normalize_label() BEFORE counting,
-    so this function's key space is GUARANTEED to match the key space
-    used at lookup time (tokenize_mask_and_weight() in data_collator.py
-    also calls normalize_label(window["label"]) before doing
-    label_weights.get(...)). See module docstring above for the full
-    rationale -- this was previously a silent gap, now closed.
-
-    Returns weights keyed by the NORMALIZED label value, so callers must
-    look up via normalize_label(window["label"]), not window["label"]
-    directly (this is already what data_collator.py does).
-    """
+    Labels are normalized via normalize_label() BEFORE counting, so the keys match those used at lookup time
+    (tokenize_mask_and_weight() in data_collator.py). Callers must look up via normalize_label(window["label"]), not
+    window["label"] directly."""
     counts = Counter(normalize_label(w.get("label")) for w in windows)
     return _inverse_sqrt_weights(dict(counts), power=power)
 
@@ -208,38 +136,18 @@ VALID_ROLE_TAGS = ["attacker", "victim", "profit", "oracle", "normal"]
 
 
 def compute_tx_role_weights(windows: list, power: float = 0.5) -> dict:
-    """Scans a list of raw window dicts and returns {role_tag: weight}
-    (role_tag being one of VALID_ROLE_TAGS) using inverse-frequency-to-
-    the-power-of-`power`, computed over EVERY transaction across EVERY
-    window (i.e. tag-level counts, not window-level) -- this is
-    deliberately a DIFFERENT computation from compute_label_weights,
-    since this imbalance exists WITHIN windows (mostly "normal"), not
-    just across them.
+    """Scans a list of raw window dicts and returns {role_tag: weight} (role_tag being one of VALID_ROLE_TAGS) using
+    inverse-frequency-to-the-power-of-`power`, computed over EVERY transaction of EVERY window (tag-level counts).
+    This differs from compute_label_weights because the imbalance exists WITHIN windows (mostly "normal").
 
-    Transactions with a missing/None role are treated as "normal" for
-    counting purposes, consistent with target_format.py's
-    build_tx_roles() fallback.
+    Transactions with a missing/None role count as "normal", consistent with target_format.build_tx_roles().
 
-    NOTE on tags absent from this data slice: some tags (typically
-    "oracle"/"profit") only apply to specific labels and may have ZERO
-    occurrences in a given slice (e.g. a small sample, or a single
-    split). A naive fallback of "treat 0 as 1" would badly DISTORT the
-    weights of tags that DO appear with a genuinely small-but-nonzero
-    count (e.g. "victim" at 10 occurrences would look LESS rare than a
-    fallback-to-1 "oracle" that never appears at all, which is backwards
-    -- a tag with a few real occurrences should never be weighted lower
-    than a tag with NO occurrences). Fix: compute weights ONLY over tags
-    that actually appear (count > 0); any tag with zero occurrences gets
-    the MAXIMUM weight among the tags that do appear (a reasonable
-    "at least as rare as the rarest observed tag" default, rather than a
-    distorting fallback count).
+    Tags absent from the data: some tags (typically "oracle"/"profit") apply only to specific labels and may not occur
+    in a given slice. Counting them as 1 would distort the weights of the tags that do occur, so weights are computed
+    ONLY over tags with count > 0, and a tag without occurrences gets the MAXIMUM weight among them.
 
-    NOTE: this function's key space (VALID_ROLE_TAGS strings) has no
-    normalize_label-style ambiguity risk -- tags are always plain lower-
-    case strings by construction (build_tx_roles() in target_format.py
-    always emits tx.get("role") or "normal", never any other casing/
-    type), so no equivalent Fix-1-style change is needed here.
-    """
+    The keys (VALID_ROLE_TAGS strings) are always plain lower-case strings by construction (build_tx_roles()), so no
+    normalization is needed here."""
     counts = Counter()
     for w in windows:
         for tx in w.get("transactions", []):
@@ -267,7 +175,7 @@ def load_and_compute_all_weights(train_file_path: str, power: float = 0.5,
     (label_weights, tx_role_weights).
 
     power: passed through to BOTH weighting schemes. See
-    _inverse_sqrt_weights' docstring -- 0.5 = original gentle default
+    _inverse_sqrt_weights' docstring -- 0.5 = default
     (inverse-sqrt), 1.0 = full inverse-frequency (stronger correction).
 
     label_weight_boosts: optional {label: multiplier} applied AFTER
@@ -283,26 +191,16 @@ def load_and_compute_all_weights(train_file_path: str, power: float = 0.5,
 
 def weight_diagnostics_report(train_file_path: str, power: float = 0.5,
                                label_weight_boosts: Optional[dict] = None) -> dict:
-    """NEW (this cycle): builds a full, human-readable diagnostics dict
-    describing exactly what weights were computed and why, intended to be
-    dumped to disk (JSON) at the START of every real training run -- see
-    full_scale_train.py's Step 2. This is deliberately SEPARATE from
-    load_and_compute_all_weights() (which stays minimal/fast for the
-    actual training hot path) so the diagnostics-gathering itself never
-    risks slowing down or complicating the real weight computation.
+    """Builds a human-readable diagnostics dict of the computed weights, written to disk (JSON) at the START of a
+    training run (Step 2 of qlora_trainer.py). Kept separate from load_and_compute_all_weights(), which is used in
+    training itself.
 
-    Captures, per label and per tx_roles tag:
-      - raw count in the real training file (normalized key)
+    Per label and per tx_roles tag:
+      - raw count in the training file (normalized key)
       - computed weight
-      - normalized key type (to catch any remaining type-inconsistency
-        upstream, defensively, even after Fix 1)
+      - normalized key type (to show any type inconsistency in the raw data)
 
-    This file is intended to be inspected BY HAND before committing to a
-    multi-hour run, and re-inspected if a run's results look collapsed
-    again -- so a human can immediately see "was the intended weight
-    actually computed for every label, and does it look sane" without
-    re-deriving it from scratch or guessing.
-    """
+    It is meant to be checked by hand before a long run: was the intended weight computed for every label?"""
     with open(train_file_path, "r", encoding="utf-8") as f:
         windows = json.load(f)
 
@@ -311,11 +209,8 @@ def weight_diagnostics_report(train_file_path: str, power: float = 0.5,
     label_weights_base = _inverse_sqrt_weights(dict(normalized_label_counts), power=power)
     label_weights = apply_label_weight_boosts(label_weights_base, label_weight_boosts)
 
-    # Defensive check: if raw and normalized counts DISAGREE in total
-    # distinct-key count, that's direct evidence the raw data had
-    # type/casing inconsistencies that Fix 1 is now correctly collapsing
-    # together -- surfaced here explicitly rather than silently fixed
-    # with no visibility.
+    # If the raw and the normalized labels have a different number of distinct keys, the raw data contains type or
+    # casing inconsistencies that the normalization merges; reported explicitly here.
     raw_key_types = sorted({type(k).__name__ for k in raw_label_counts.keys()})
     n_raw_distinct_keys = len(raw_label_counts)
     n_normalized_distinct_keys = len(normalized_label_counts)
@@ -365,8 +260,8 @@ def weight_diagnostics_report(train_file_path: str, power: float = 0.5,
             f"label_key_collapse_detected=True: raw label field had "
             f"{n_raw_distinct_keys} distinct Python key(s) (types: {raw_key_types}) "
             f"but only {n_normalized_distinct_keys} distinct NORMALIZED key(s). "
-            f"This means Fix 1 (normalize_label in compute_label_weights) was "
-            f"NECESSARY -- without it, this training file's weighting would have "
+            f"The normalization in compute_label_weights merges "
+            f"them; without it, this training file's weighting would have "
             f"been silently wrong for at least one label. Investigate the raw "
             f"label field's type/casing consistency in {train_file_path} if this "
             f"is unexpected."
@@ -394,9 +289,8 @@ if __name__ == "__main__":
     assert label_weights[1] < 1.0, "FAIL: the most common label should be weighted BELOW the mean (1.0)"
     print("\nLabel weighting check passed: rare class weighted higher, common class weighted lower than mean.")
 
-    # ---- FIX 1 regression test: mixed-casing/whitespace "benign" labels
-    # must all collapse into ONE weight key, not be silently split. ----
-    print("\n--- FIX 1 regression test: inconsistent benign casing must collapse to one key ---")
+    # ---- Label normalization: mixed-casing/whitespace "benign" labels must all map to ONE weight key. ----
+    print("\n--- Label normalization: inconsistent benign casing must collapse to one key ---")
     mixed_casing_windows = (
         [{"label": 1, "transactions": [{"role": "normal"}]}] * 100
         + [{"label": "benign", "transactions": [{"role": "normal"}]}] * 5
@@ -412,7 +306,7 @@ if __name__ == "__main__":
     assert "benign" in mixed_weights, "FAIL: normalized 'benign' key should exist"
     assert len(mixed_weights) == 2, (
         f"FAIL: expected exactly 2 normalized classes (1 and 'benign'), got "
-        f"{len(mixed_weights)}: {list(mixed_weights.keys())} -- Fix 1 regression!"
+        f"{len(mixed_weights)}: {list(mixed_weights.keys())} -- label normalization failed!"
     )
     # the 15 mixed-casing benign windows should ALL have been counted
     # together as one class of size 15, not split into three classes of 5 each.
@@ -421,10 +315,9 @@ if __name__ == "__main__":
     assert benign_count_check == 15, f"Test setup sanity check failed: {benign_count_check}"
     print("  PASS: mixed-casing benign labels correctly collapsed into a single weight key.")
 
-    # Simulate what would happen WITHOUT the fix, to make the regression
-    # concrete rather than abstract:
+    # Raw counting without normalization, for contrast:
     raw_counts_unfixed = Counter(w["label"] for w in mixed_casing_windows)
-    print(f"  (For contrast, WITHOUT Fix 1, raw Counter would have produced "
+    print(f"  (For contrast, WITHOUT normalization, raw Counter would have produced "
           f"{len(raw_counts_unfixed)} separate keys: {dict(raw_counts_unfixed)} -- "
           f"each would get its OWN, individually-distorted weight, and none of "
           f"them would match the lookup key 'benign' used at training time except "
@@ -456,4 +349,4 @@ if __name__ == "__main__":
     assert lab == 0 and mult == 1.75
     print("  PASS: boost multiplies target only; parse_label_weight_boost works.")
 
-    print("\nAll class_weights.py self-tests passed (including Fix 1 regression test).")
+    print("\nAll class_weights.py self-tests passed (including label normalization).")

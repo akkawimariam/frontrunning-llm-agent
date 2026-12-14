@@ -1,8 +1,10 @@
 """trust_metrics.py -- hallucination / evidence / explanation metrics for the classifier's generations.
 
-Computed from the raw generations written by eval_v17_tiers_v2.py (`*_raw.jsonl`: window_id, true, pred, generated), the
-gold windows, and results/full_test_membership.json (clean vs seen_by_v18). Reported for three groups -- `clean` (windows the
-model lineage never trained on), `seen_by_v18` (the 503 contaminated L0/benign windows) and `all` -- overall and per true label.
+Computed from the raw generations of the model (`*_raw.jsonl`: window_id, true, pred, generated) and the gold windows,
+overall and per true label. An optional membership file (--membership, window_id -> group) splits the result into the
+groups `clean` and `seen_by_v18` (windows that were in the training data of a model version) next to `all`. The released
+adapter was trained from a fresh initialisation on the training split, so no membership file is used for it and
+`seen_by_v18` is empty.
 
 Metrics (all are "how often does the model say something that is not true of the window?"):
   complete_json          generation is a complete, parseable JSON object (needs max_new_tokens >= ~1024 for 15+ tx windows)
@@ -16,8 +18,7 @@ Metrics (all are "how often does the model say something that is not true of the
   factual_claims         checkable claims in the explanation (gas price vs victim, before-victim ordering, victim reverted,
                          same sender, same block) verified against the window's transactions
 
-CLI:  python trust_metrics.py --tiers tier0 tier1 tier2 tier3 [--raw-dir results/full_trust] [--out results/full_trust/trust_all.json]
-"""
+CLI:  python evaluation/trust_metrics.py --tiers tier0 tier1 tier2 tier3 [--raw-dir DIR] [--out FILE]"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -153,7 +154,7 @@ def analyse_window(row, w):
             pr = parsed.get("tx_roles") if isinstance(parsed.get("tx_roles"), dict) else {}
             C["txroles_windows"] += 1
             C["txroles_wrong_length"] += any((not str(k).isdigit()) or int(k) > len(g_roles) or int(k) < 1 for k in pr)
-            pr = expand_tx_roles(pr, len(g_roles))  # compact (unlisted = normal) or legacy full
+            pr = expand_tx_roles(pr, len(g_roles))  # compact (unlisted = normal) or full format
             for i, gr in g_roles.items():
                 C["txroles_tx"] += 1
                 C["txroles_tx_ok"] += pr.get(i) == gr

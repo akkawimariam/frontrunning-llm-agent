@@ -1,4 +1,4 @@
-"""FRACE (Zhang et al., The Computer Journal 68(9), 2025) features on the v23 windows.
+"""FRACE (Zhang et al., The Computer Journal 68(9), 2025) features on the dataset's windows.
 
 Input: 9- llm model training/raft_splits_v19/{train,val,test}_raft.json (read-only).
 

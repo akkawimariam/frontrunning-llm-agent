@@ -1,71 +1,23 @@
-"""
-PHASE 3 PRE-REGISTERED CRITERIA
-==================================
-Unified 8-Label Frontrunning Detection Framework
+"""Phase 3 criteria. Every threshold in this module was fixed BEFORE any Phase 3 result was seen.
 
-Every threshold in this module was fixed BEFORE any Phase 3 result was
-seen, during design discussion -- the same discipline Phase 2's
-go/no-go floors were held to (see phase2_validation.py's module
-docstring and phase2_mechanism_and_results_summary.txt's VALIDATION
-METHODOLOGY section). Do not adjust these after seeing what a run
-produces; if a floor turns out to be wrong, that is itself a finding to
-report and discuss, not a number to quietly move.
+  1. CO_OCCURRENCE_FLOOR_*: the reliability floor for "top discriminator" claims, well above the ~0.001-0.03%
+     co-occurrence at which a class imbalance alone can produce a high normalized MI. A HYBRID floor (percentage OR
+     absolute count, whichever is more LENIENT) is used: a percentage alone would be too strict for small labels
+     (label 5, n=442), and an absolute count alone would let noise through for large labels (label 1, n=196,691).
 
-Every design decision encoded here traces back to an explicit point in
-this project's design discussion:
+  2. WEIGHT_DIVERGENCE_*: the trigger for a divergence between MI and Phase 2 weight. Compares each heuristic's weight
+     SHARE (fraction of the label's total weight) with whether its MI is at or below the label's OWN median MI. The
+     threshold is relative to the label because the absolute scale of MI is not comparable across labels of very
+     different size and heuristic set.
 
-  1. CO_OCCURRENCE_FLOOR_* -- the reliability floor for "top
-     discriminator" claims. Chosen to sit well above the ~0.001-0.03%
-     co-occurrence levels where the OLD 3-label MI results
-     (Phase3_MI_Results_Analysis.txt) had to catch and manually explain
-     pure class-imbalance artifacts (e.g. gas_price_higher scoring
-     MI=1.000 vs suppression from ~0.000005 co-occurrence;
-     insertion_heuristic1_sender_receiver scoring MI=0.375 despite 0%
-     activation). A HYBRID floor (percentage OR absolute count,
-     whichever is more LENIENT) is used deliberately -- a pure
-     percentage floor would be needlessly strict for small labels (e.g.
-     Label 5, n=442), while a pure absolute-count floor would let noise
-     through for large labels (e.g. Label 1, n=196,691).
+  3. REDUNDANCY_PHI_THRESHOLD: the phi coefficient above which two heuristics are treated as redundant, which explains
+     a low MI despite a high weight, or a low weight despite a high MI. 0.7 is a conventional bar for a strong
+     correlation.
 
-  2. WEIGHT_DIVERGENCE_* -- the MI-vs-Phase-2-weight divergence trigger.
-     Compares each heuristic's Phase 2 optimized/fixed weight SHARE
-     (fraction of that label's total weight mass) against whether its
-     MI is below that label's OWN median MI among its applicable
-     heuristics -- a within-label RELATIVE threshold rather than one
-     global MI cutoff, because MI's absolute scale is not comparable
-     across labels of very different size and heuristic-set
-     composition (this mirrors the reasoning behind macro-F1 vs
-     micro-F1 in Phase 2 -- treating dissimilar-scale things with one
-     global number was already rejected once in this project for a
-     related reason).
+  4. FRESHNESS_TOLERANCE_PP: the maximum drift (in percentage points) between the activation rates reported by Phase 1
+     and those recomputed by Phase 3, before a label's MI results are flagged for investigation.
 
-  3. REDUNDANCY_PHI_THRESHOLD -- the phi-coefficient bar for declaring
-     two heuristics "co-linear enough that one explains why the other's
-     MI looks low despite carrying real Phase 2 weight" (divergence
-     conclusion (b)) or "why Phase 2 spent its weight elsewhere instead"
-     (the reverse-direction case). 0.7 was chosen as a conventionally
-     recognized "strong" correlation bar (matching the qualitative
-     bands already used in the old implementation's own
-     _interpret_mi_value, which reserved "very strong" for >0.3
-     normalized MI -- phi's scale runs to 1.0 and correlates loosely
-     with the same intuition, so 0.7 sits at a comparably demanding
-     level, not an arbitrarily chosen number).
-
-  4. FRESHNESS_TOLERANCE_PP -- the maximum acceptable drift (in
-     percentage points) between Phase 1's originally published
-     activation rates and Phase 3's freshly recomputed ones, before a
-     label's MI results are flagged as needing investigation before
-     being trusted. This operationalizes the freshness-check obligation
-     (point 5 of the design discussion) as an actual number rather than
-     a vague instruction to "double check."
-
-  5. SIGNIFICANCE_ALPHA -- chi-squared independence-test significance
-     level. Kept identical to the old implementation's 0.05 -- nothing
-     about the 8-label redesign changes what counts as a statistically
-     significant dependency; this is a standard convention, not a
-     project-specific judgment call, so there was no reason to revisit
-     it.
-"""
+  5. SIGNIFICANCE_ALPHA: significance level of the chi-squared independence test (0.05)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -90,16 +42,9 @@ def co_occurrence_floor_count(applicable_n: int) -> int:
 
 
 def passes_co_occurrence_floor(co_occurring_count: int, applicable_n: int) -> bool:
-    """
-    A claim is eligible for "top discriminator" ranking only if its
-    supporting co-occurrence count is AT LEAST the more lenient of the
-    two floors (percentage OR fixed count) -- i.e. it must clear
-    whichever bar is easier to clear, not harder. This deliberately
-    favors NOT losing genuine small-label signal over strict
-    uniformity; the floor exists to catch imbalance artifacts (near-
-    zero co-occurrence paired with near-total MI), not to punish
-    small-n labels for being small.
-    """
+    """A claim is eligible for "top discriminator" ranking only if its supporting co-occurrence count reaches the more lenient
+    of the two floors (percentage OR fixed count). The floor exists to catch imbalance artifacts (near-zero co-occurrence
+    paired with a high MI), not to exclude small labels."""
     if applicable_n <= 0:
         return False
     floor = co_occurrence_floor_count(applicable_n)
@@ -114,51 +59,22 @@ WEIGHT_SHARE_DIVERGENCE_THRESHOLD = 0.10   # >10% of that label's weight mass
 
 def is_weight_share_divergent(weight_share: float, mi_value: float, label_median_mi: float,
                                label_max_mi: float = None) -> bool:
-    """
-    FLAG for investigation if:
-        weight_share > WEIGHT_SHARE_DIVERGENCE_THRESHOLD (10% of the
-        label's total weight mass)
+    """FLAG for investigation if:
+        weight_share > WEIGHT_SHARE_DIVERGENCE_THRESHOLD (10% of the label's total weight)
         AND
-        mi_value <= label_median_mi (AT OR BELOW that label's OWN
-        median MI among its applicable heuristics)
+        mi_value <= label_median_mi (AT OR BELOW the label's OWN median MI among its applicable heuristics)
         AND
-        mi_value < label_max_mi (never flags the label's own top
-        performer, even if it happens to be tied at the median in a
-        degenerate small-heuristic-set case)
+        mi_value < label_max_mi (never flags the label's own top performer)
 
-    BUG FOUND AND FIXED DURING SMOKE-TESTING (integration_test.py): the
-    original formulation used STRICT "<" against the median. With a
-    small heuristic set where several heuristics tie at MI=0.0 (a
-    common, EXPECTED case -- Phase 1 already documented "universal
-    heuristics" clustering at or near zero MI, see phase1_mechanism_
-    and_results_summary.txt), the median itself can BE 0.0, making
-    "mi_value < median" vacuously false for every zero-MI heuristic --
-    exactly the cases this trigger most needs to catch (a heuristic
-    with real, substantial Phase 2 weight but zero independent
-    discriminative power). Caught by a synthetic test with a heuristic
-    at 50% weight share and MI=0.0 in a 3-heuristic label, which failed
-    to flag under the original "<" formulation. Fixed to "<=" against
-    the median, guarded by an explicit "never flag the actual maximum"
-    condition so a label with only one or two distinct MI values (e.g.
-    one real discriminator at MI=1.0, everything else genuinely at 0.0)
-    doesn't have its own top performer accidentally self-flagged by the
-    <=-against-median relaxation.
+    "<=" is used against the median because in a small heuristic set several heuristics can tie at MI = 0.0, so that the
+    median itself is 0.0; a strict "<" would then miss exactly the heuristics this trigger must catch (a substantial weight
+    but no independent discriminative power). The condition on the maximum prevents the top performer from being flagged.
 
-    This is the "high weight, low MI" direction -- the more concerning
-    one, since it means Phase 2 leaned heavily on a heuristic that a
-    univariate statistic can't explain on its own (legitimate
-    complementary/interaction signal, OR a measurement inconsistency
-    worth checking -- see phase3_criteria's module docstring, point 2,
-    and phase3_analysis.py's investigate_divergence for the three
-    allowed verified conclusions).
+    This is the "high weight, low MI" direction: Phase 2 relied on a heuristic that a univariate statistic cannot explain on its
+    own (a complementary/interaction signal, or a measurement inconsistency; see mi_analysis.check_weight_divergence).
 
-    The REVERSE direction (high MI, low weight) is not gated by this
-    function at all -- it is always reported (see
-    phase3_analysis.reverse_divergence_note), never investigation-
-    triggering, since ordinary redundancy with a co-linear heuristic is
-    the expected, mundane explanation and does not need the same
-    evidentiary bar to state.
-    """
+    The REVERSE direction (high MI, low weight) is not gated here; it is always reported as a note (see
+    'reverse_notes' of mi_analysis.check_weight_divergence), since redundancy with a correlated heuristic is the expected explanation."""
     if weight_share <= WEIGHT_SHARE_DIVERGENCE_THRESHOLD:
         return False
     if mi_value > label_median_mi:
@@ -193,20 +109,10 @@ FRESHNESS_TOLERANCE_PP = 1.0   # percentage points
 
 
 def is_freshness_flagged(phase1_rate_pct: float, phase3_recomputed_rate_pct: float) -> bool:
-    """
-    Returns True if the freshly recomputed activation rate differs from
-    Phase 1's originally published rate by more than the tolerance --
-    meaning Phase 3's MI results for that heuristic/label should NOT be
-    trusted until the discrepancy is traced to a specific cause (dataset
-    realignment, a Phase 1/2 exclusion applied inconsistently -- e.g.
-    the ngram_match_95pct / Label 0 removal noted in the decision log --
-    or a genuine bug), per this project's standing "trace every
-    non-obvious result to a verified cause" discipline.
+    """Returns True if the recomputed activation rate differs from the rate reported by Phase 1 by more than the tolerance. The MI
+    results of that heuristic/label should then NOT be used until the cause of the difference is found.
 
-    NaN-safe: if either rate is NaN (heuristic 100% N/A, no applicable
-    entries), returns False -- a fully-N/A heuristic has no rate to
-    drift, and comparing NaN to NaN would otherwise always flag.
-    """
+    NaN-safe: if either rate is NaN (heuristic 100% N/A, no applicable entries), returns False."""
     if phase1_rate_pct != phase1_rate_pct or phase3_recomputed_rate_pct != phase3_recomputed_rate_pct:
         return False
     return abs(phase1_rate_pct - phase3_recomputed_rate_pct) > FRESHNESS_TOLERANCE_PP
@@ -225,13 +131,5 @@ def is_significant(p_value: float) -> bool:
     return p_value < SIGNIFICANCE_ALPHA
 
 
-# -----------------------------------------------------------------------
-# 4g/4h-INHERITED (from project_decision_log_and_onboarding.txt) --
-# NOT redefined here, only referenced: Phase 3 imports FAMILY_A and
-# SEARCHABLE_LABELS directly from phase2_core.py
-# / phase2_mc_optimizer.py rather than redeclaring them, per this
-# project's standing rule that finalized structural facts (Family A
-# membership, which labels were searchable) are declared exactly once
-# and imported everywhere else, never duplicated with a chance to drift.
-# See phase3_analysis.py's imports.
-# -----------------------------------------------------------------------
+# FAMILY_A and SEARCHABLE_LABELS are not redefined here; they are imported from hill_climbing.py and weights_core.py
+# (see the imports of mi_analysis.py).

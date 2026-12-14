@@ -1,45 +1,21 @@
-"""
-PHASE 3 FULL PIPELINE — DRIVER SCRIPT
-========================================
-Unified 8-Label Frontrunning Detection Framework
+"""Phase 3 driver script: mutual information analysis of the heuristics.
 
-This is the script the user actually runs, mirroring
-phase2_validation.py's role in Phase 2: loads the real dataset, builds
-(or reuses) the CrossLabelCache, loads Phase 1's published frequencies
-and Phase 2's validated weights from the user's own output files, then
-calls phase3_analysis.py's and phase3_dependency_matrix.py's functions
-per label (and across labels) and assembles the final report.
+Loads the dataset, builds the CrossLabelCache, loads the Phase 1 frequencies and the validated Phase 2 weights, then runs
+mi_analysis.py and mi_dependency_matrix.py and assembles the final report. The default paths follow the repository layout.
 
-Paths below default to the thesis folder layout (same convention as
-phase2_fullpipeline.py / integration_test.py). Override only if your
-local layout differs.
-
-WHAT THIS PRODUCES, per label, matching everything decided across this
-project's Phase 3 design discussion (nothing is skipped or short-
-circuited based on expected variance -- every heuristic, every metric,
-every label, per the explicit instruction to run all of it regardless):
-  - Full-population MI table (every label, always)
-  - Family A secondary MI table (labels 0, 3, 4 only -- Label 6 removed)
-  - Within-label full pairwise dependency matrix + clustering (every
-    label, restored per instruction from the old code's analyze_per_attack)
-  - Weight-divergence cross-check against the REAL phase2_full_report.json
-  - Freshness check against the REAL phase1_empirical_frequency_all_labels.json
+Per label:
+  - Full-population MI table (every label)
+  - Family A secondary MI table (labels 0, 3, 4 only)
+  - Within-label pairwise dependency matrix + clustering (every label)
+  - Weight-divergence cross-check against phase2_full_report.json
+  - Freshness check against phase1_empirical_frequency_all_labels.json
   - Retrieval-ready discriminator sentence
 
-PLUS two analyses computed ONCE across all labels (not per-label, since
-they are inherently cross-cutting):
-  - Family A shared-name cross-label dependencies (labels 0, 3, 4)
-  - Cross-attack-type dependencies (all 8 labels, using the full
-    cross-label cache -- corrected design, see phase3_dependency_
-    matrix.py's module docstring for the mid-implementation fix this
-    went through)
+Across all labels:
+  - Family A shared-name dependencies (labels 0, 3, 4)
+  - Cross-attack-type dependencies (all 8 labels, using the full cross-label cache)
 
-Does NOT invent or assume any of the loaded data -- if a required file
-is missing, or if Phase 2's final_summary is not fully VALIDATED, this
-script fails loudly with a clear message rather than silently
-substituting placeholder values, per this project's standing
-"trace to a specific cause, never assume probably-fine" discipline.
-"""
+If a required file is missing, or if the Phase 2 result is not fully VALIDATED, the script stops with a clear message."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -50,9 +26,7 @@ import os
 import math
 
 # =============================================================================
-# PATHS — defaults match the thesis folder layout (same pattern as
-# phase2_fullpipeline.py / integration_test.py). Override only if your
-# local layout differs.
+# PATHS (defaults follow the repository layout)
 # =============================================================================
 _THIS_DIR = str(__import__('paths').HEURISTICS)
 _PHASE1_DIR = str(__import__('paths').HEURISTICS)
@@ -67,14 +41,9 @@ PHASE2_FULL_REPORT_PATH = os.path.join(
 )
 OUTPUT_DIR = os.path.join(_THIS_DIR, "phase3_output")
 
-# Checker lives in Phase 1; cache/scoring helpers live in Phase 2.
-# Both dirs are added to sys.path in main() so imports resolve.
+# The modules of Phases 1 and 2 are added to sys.path in main().
 
-# Phase-2-confirmed tautological heuristics (see phase2_mechanism_and_
-# results_summary.txt, "Key Corrections" -- Label 3/4 structural
-# indistinguishability fix). Hardcoded here rather than re-derived,
-# since this is a settled, documented Phase 2 finding, not something
-# Phase 3 should re-discover independently each run.
+# Heuristics of labels 3 and 4 that determine the label by construction (a Phase 2 finding).
 TAUTOLOGICAL_HEURISTICS_BY_LABEL = {
     3: ['both_target_nft_contract'],
     4: ['victim_marketplace_membership'],
@@ -237,17 +206,13 @@ def main():
                   f"Expected key '{LABEL_NAMES[label]}' with "
                   f"overlay_heuristic_frequencies in {PHASE1_FREQUENCIES_PATH}.")
 
-        # 1. Full-population MI (every label, always -- every heuristic,
-        #    every metric, no short-circuiting on expected variance, per
-        #    explicit instruction).
+        # 1. Full-population MI (every label, every heuristic, every metric).
         full_mi = full_population_mi(cache, label, heuristic_names)
 
         # 2. Family A secondary MI (None for non-Family-A labels)
         family_mi = family_a_secondary_mi(cache, label, heuristic_names)
 
         # 3. Within-label full pairwise dependency matrix + clustering
-        #    (restored from the old code's analyze_per_attack, per
-        #    instruction -- every pair, every label, tri-state-corrected).
         within_label_matrix = within_label_dependency_matrix(cache, label, heuristic_names)
 
         # 4. Weight-divergence cross-check

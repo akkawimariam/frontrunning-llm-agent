@@ -1,62 +1,32 @@
-"""
-target_format.py
+"""target_format.py
 ================
-Turns a window's ground-truth label + roles into the exact JSON string the
-model is trained to produce as OUTPUT.
+Turns a window's ground-truth label and roles into the exact JSON string the model is trained to produce as OUTPUT.
 
-This is the ONLY place the answer (attacker_tx/victim_tx/profit_tx/oracle_tx,
-and the label itself) is allowed to appear -- never in the input prompt
-(see prompt_format.py, which explicitly strips "role" and never includes
-"roles" from the window).
+This is the ONLY place the answer (attacker_tx/victim_tx/profit_tx/oracle_tx and the label) may appear, never in the
+input prompt (see prompt_format.py, which strips "role" and never includes "roles").
 
-Schema (locked, see project decision log point G):
+Schema:
 {
   "label": <0-7 or "benign">,
   "attacker_tx": <hash | null>,
   "victim_tx": <hash | null>,
   "profit_tx": <hash | null>,
   "oracle_tx": <hash | null>,
-  "explanation": <string>
+  "explanation": <string>,
+  "tx_roles": {<transaction number>: <role>}
 }
 
-All 5 role-related fields are ALWAYS present, null where inapplicable --
-including for benign windows, which get the same full shape with every
-role field null. This keeps one fixed schema across every label rather
-than a variable schema per label, which is both easier to train a single
-model against and gives a free internal-consistency check (e.g. if the
-model predicts label 7 -- attacker-only -- but fills in a non-null
-victim_tx, that's a catchable inconsistency).
+All role fields are ALWAYS present, null where they do not apply, including for benign windows. One fixed schema for all
+labels is easier to train and gives an internal consistency check (e.g. label 7, which has only an attacker, with a
+non-null victim_tx).
 
-NOTE on attacker_tx_all: this field (present in raw window data for
-label 2 and some label 0 cases, listing multiple valid attacker hashes)
-is intentionally NOT part of the training target. The target always uses
-the single primary attacker_tx for consistency and simplicity. Instead,
-attacker_tx_all is used at EVALUATION time only, as the valid-answer set
-for scoring attacker_tx predictions leniently where it's non-null. See
-eval logic (not this file) for that handling.
+attacker_tx_all (present in the raw data for label 2 and some label 0 cases, listing several valid attacker hashes) is NOT a
+field of the target, which always names the single primary attacker_tx. Its hashes are tagged "attacker" in tx_roles
+(see build_tx_roles), and evaluation uses it to score attacker_tx leniently.
 
-NOTE on explanation: DECIDED -- explanation is masked out of the training
-loss entirely (option (b)). Rationale: we have no human-annotated gold
-explanations for the real dataset, so any training target for this field
-would have to be a deterministic template derived purely from the label +
-roles (already known to the model as its own prediction) -- training on
-that would just teach the model to paraphrase its own answer in a fixed
-sentence shape, not to reason. Since RAG is intentionally NOT used during
-training (locked decision -- naked training keeps the 3-tier RAG
-comparison clean) and IS used at inference, explanation quality is
-better left as an emergent, RAG-informed behavior at inference time
-rather than something anchored to a synthetic template during training.
-This also avoids the model becoming "sticky" to a rigid template style
-that would fight against richer RAG-provided context later.
-
-Practically: the label + 4 role fields are the ONLY parts of the target
-JSON scored in the training loss (see the data collator / training script,
-not this file, for the actual masking implementation -- this module still
-provides build_template_explanation() below, kept available in case a
-placeholder explanation string is ever needed for a fully-formed JSON
-example (e.g. for a display/debug view), but it is NOT used as a loss
-target during real training.
-"""
+explanation is masked out of the training loss (data_collator.py): there are no human-written gold explanations, and training
+on a template derived from the label and roles would only teach the model to paraphrase its own answer in a fixed sentence.
+build_template_explanation() below fills the field so that the JSON is complete; it is not a loss target."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -79,47 +49,29 @@ LABEL_NAMES = {
 ROLE_FIELDS = ["attacker_tx", "victim_tx", "profit_tx", "oracle_tx"]
 
 # ---------------------------------------------------------------------------
-# tx_roles: per-transaction role tagging, added to the target so the model
-# is GRADED on classifying every transaction in the window, not just naming
-# the single attacker_tx/victim_tx/etc. hash. See project decision log for
-# the full discussion of why this was added (the existing hash fields let
-# the model skip an explicit judgment on "boring" normal transactions;
-# tx_roles closes that gap).
+# tx_roles: per-transaction role tagging. The model is scored on classifying every transaction in the window, not
+# only on naming the attacker_tx/victim_tx/etc. hashes.
 #
-# DESIGN: keyed by TRANSACTION INDEX ("1", "2", ... matching the
-# "Transaction N:" numbering already shown to the model in the prompt by
-# prompt_format.py's format_prompt()), NOT by transaction hash. This was a
-# deliberate choice, verified by measurement (see
-# diagnose_tx_roles_token_cost.py's real-tokenizer runs): hash-keying would
-# have cost ~5x more scored tokens per example (repeating a ~66-character
-# hash as a JSON key for every transaction) for no benefit, since the model
-# already sees each hash in its input once. Index-keying is both cheaper
-# and safer (a missing/wrong index doesn't cascade-misalign anything the
-# way a truncated positional LIST would, since it's a dict, not a list).
+# Keyed by TRANSACTION INDEX ("1", "2", ... matching the "Transaction N:" numbers in the prompt,
+# prompt_format.format_prompt()), not by hash: hash keys would cost about 5x more scored tokens per example
+# without adding information, and a dict with index keys cannot shift the way a truncated list would.
 #
-# VOCABULARY: the same 5-way role vocabulary already used elsewhere in this
-# project -- "attacker", "victim", "profit", "oracle", "normal" -- applied
-# uniformly regardless of label. Which of these actually appear in a given
-# window's tx_roles is determined by the DATA itself (which roles the
-# window's schema allows), not hardcoded per label -- e.g. a label-7
-# (Atomic Sandwich) window should naturally show zero "victim"/"profit"
-# tags, and that absence is now something the model is graded on producing
-# correctly, not just a rule assumed by the flat schema.
+# Vocabulary: "attacker", "victim", "profit", "oracle", "normal" for every label. Which of them appear is determined
+# by the data, not hardcoded per label; e.g. a label-7 window has no "victim" or "profit" tag, and the model
+# is scored on reproducing that absence.
 # ---------------------------------------------------------------------------
 
 import os as _os
 
-# COMPACT tx_roles (retrain format, 2026-09-21): list ONLY the transactions that play a
-# role (attacker/victim/profit/oracle); a transaction that is not listed is "normal"
-# ({} when nothing has a role, e.g. benign). Cuts ~12-45% of output tokens (a 15-tx window
-# wrote 14 "normal" lines = 45% of its output) and removes the "normal"-tag flood that
-# class_weights.py had to offset. Set RKW_TX_ROLES_COMPACT=0 for the legacy full format.
+# COMPACT tx_roles: list ONLY the transactions that play a role (attacker/victim/profit/oracle); a transaction
+# that is not listed is "normal" ({} when nothing has a role, e.g. benign). Saves about 12-45% of the output
+# tokens. Set RKW_TX_ROLES_COMPACT=0 for the full format.
 TX_ROLES_COMPACT = _os.environ.get("RKW_TX_ROLES_COMPACT", "1") == "1"
 
 
 def canonical_tx_roles(tx_roles):
-    """Compact form of ANY tx_roles dict (drops "normal" entries) -- use on both sides
-    when comparing a legacy full-format output with a compact one."""
+    """Compact form of ANY tx_roles dict (drops "normal" entries); use it on both sides when comparing a
+    full-format output with a compact one."""
     return {k: v for k, v in (tx_roles or {}).items() if v != "normal"}
 
 
@@ -132,51 +84,20 @@ def expand_tx_roles(tx_roles, n_tx):
 
 def build_tx_roles(window, max_normal_transactions=None,
                     max_normal_attack=None, max_normal_benign=None, compact=None):
-    """Builds the tx_roles dict for a window: {"1": "normal", "2":
-    "attacker", ...}, one entry per transaction, keyed by its 1-based
-    position in the FILTERED transaction list (matching the
-    "Transaction N:" numbering prompt_format.py's format_prompt() shows
-    the model).
+    """Builds the tx_roles dict for a window: {"1": "normal", "2": "attacker", ...}, one entry per transaction, keyed
+    by its 1-based position in the FILTERED transaction list (the "Transaction N:" numbers of the prompt).
 
-    NEW this cycle (CRITICAL): if max_normal_transactions is not None,
-    this function MUST filter the transaction list via the EXACT SAME
-    window_filtering.get_filtered_transactions() call prompt_format.py's
-    format_window_transactions() uses -- NOT window.get("transactions")
-    directly -- or the numbering here would silently diverge from what
-    the model actually sees as input. This is the single most important
-    invariant in the whole normal-transaction-capping feature; see
-    window_filtering.py's module docstring for the full rationale.
+    If max_normal_transactions is not None, the list is filtered by the SAME
+    window_filtering.get_filtered_transactions() call that prompt_format.format_window_transactions() uses, not read from
+    window["transactions"]; otherwise the numbers here would differ from what the model sees. max_normal_attack /
+    max_normal_benign must be passed identically here and in format_prompt. See window_filtering.py.
 
-    Label-conditional caps (max_normal_attack / max_normal_benign) must
-    be passed identically here and in format_prompt -- resolved only
-    inside window_filtering.resolve_max_normal().
+    A missing/None role counts as "normal": an untagged transaction is never the labelled answer.
 
-    Falls back to "normal" for any transaction with a missing/None role
-    field (conservative: an untagged transaction is never the labeled
-    answer, so treating it as "normal" is the safe default -- consistent
-    with prompt_format.py's truncate_token_transfers() using the same
-    fallback for its role-conditional capping decision).
-
-    ATTACKER-CLUSTER FIX (found 2026-09-19, auditing the L2/Suppression
-    real-test regression in v19): `window["roles"]["attacker_tx_all"]`
-    lists EVERY hash that belongs to the attacker's transaction cluster
-    (populated for 100% of L2 windows -- mean 2-9 hashes each -- and for
-    88 of the 1401 L0 windows), but the per-transaction `role` field on
-    the raw window data only ever tags ONE of those hashes "attacker";
-    the rest were "normal" by construction. Since build_tx_roles() used
-    to read `role` alone, every one of the 1040 L2 training windows
-    silently taught the model, at the tx_roles loss (a SCORED field),
-    that 2-8 real attacker-cluster transactions per window are
-    indistinguishable from unrelated bystanders -- directly undermining
-    the one signal that actually defines L2 (a cluster of coordinated
-    attacker transactions, not a single attacker tx). This is the same
-    family of bug as the L0 revert-stratification root cause: a gold
-    LABEL defect on a scored field, not a retrieval/prompt problem. Any
-    hash in attacker_tx_all is now promoted to "attacker" here unless it
-    already carries a more specific tag (victim/profit/oracle), which
-    should not happen in practice but is preserved rather than
-    silently overwritten if it ever does.
-    """
+    Attacker clusters: window["roles"]["attacker_tx_all"] lists EVERY hash of the attacker's transaction cluster (all L2
+    windows and some L0 windows), while the per-transaction `role` field of the raw data tags only ONE of them
+    "attacker". Every hash in attacker_tx_all is therefore tagged "attacker" here, unless it already carries a more
+    specific tag (victim/profit/oracle). A cluster of attacker transactions is what defines L2."""
     from window_filtering import get_filtered_transactions
     txs = get_filtered_transactions(
         window,
@@ -210,21 +131,12 @@ def normalize_label(raw_label):
 
 
 def repair_schema_inconsistent_prediction(parsed):
-    """Enforce locked role-structure on a parsed model prediction.
+    """Enforce the role structure of the schema on a parsed model prediction.
 
-    Locked schema: Label 1 (Insertion) requires a non-null profit_tx AND a
-    "profit" tag in tx_roles. Predictions of label=1 with neither profit
-    signal are schema-inconsistent; the matching two-leg front-run label
-    is 0 (Displacement).
+    Label 1 (Insertion) requires a non-null profit_tx AND a "profit" tag in tx_roles. A prediction of label 1 without
+    any profit signal is inconsistent with the schema; the matching two-leg front-run label is 0 (Displacement).
 
-    Empirically (v10 eval): this repair fixed ~214-257 windows with 0 harm
-    to already-correct predictions. v11 training tried to teach the same
-    rule via hard prompt + hard-pairs and instead caused the model to
-    invent spurious profit hashes while still mislabeling L0 as 1.
-
-    Returns (repaired_dict_or_same, did_repair: bool). Does not mutate
-    the input dict.
-    """
+    Returns (repaired_dict_or_same, did_repair: bool). Does not mutate the input dict."""
     if not isinstance(parsed, dict):
         return parsed, False
     lab = parsed.get("label")
@@ -298,21 +210,13 @@ def format_target(window, explanation=None, max_normal_transactions=None,
 
     Args:
         window: the raw window dict (must have "label" and "roles").
-        explanation: optional override string. If None, a template
-            explanation is generated via build_template_explanation
-            (option (a) from the module docstring).
-        max_normal_transactions: NEW this cycle, passed through to
-            build_tx_roles() -- see that function's docstring for the
-            critical index-alignment rationale.
+        explanation: optional override string. If None, a template explanation is generated via
+            build_template_explanation.
+        max_normal_transactions: passed to build_tx_roles(); see that function.
 
     Returns:
-        A JSON string (single line, no extra whitespace) exactly matching
-        the locked output schema, PLUS a trailing "tx_roles" field (see
-        build_tx_roles() above) -- added after "explanation" so the
-        explanation-span math in format_target_with_explanation_span()
-        below did not need to change at all; tx_roles simply comes after
-        the region that function already knows how to handle.
-    """
+        A JSON string (single line, no extra whitespace) in the output schema, with "tx_roles" as the last field,
+        after "explanation" (the explanation-span computation below relies on this order)."""
     label = normalize_label(window["label"])
     roles = window.get("roles", {}) or {}
 
@@ -339,22 +243,15 @@ def format_target(window, explanation=None, max_normal_transactions=None,
 
 def format_target_with_explanation_span(window, explanation=None, max_normal_transactions=None,
                                          max_normal_attack=None, max_normal_benign=None):
-    """Same as format_target(), but ALSO returns the character span
-    (start, end) of the explanation VALUE within the returned JSON string
-    -- this is what the training data collator uses to mask those specific
-    tokens out of the loss (per the locked decision: label + 4 role fields
-    are scored, explanation is not).
+    """Same as format_target(), but ALSO returns the character span (start, end) of the explanation VALUE within the
+    returned JSON string; the data collator uses it to mask those tokens out of the loss.
 
-    NEW this cycle: max_normal_transactions passed through to
-    build_tx_roles() -- see that function's docstring.
+    max_normal_transactions is passed to build_tx_roles(); see that function.
 
     Returns:
         (json_str, (span_start, span_end))
-        where json_str[span_start:span_end] == the explanation string
-        value (including its surrounding quote characters, so the collator
-        can mask the quotes too -- simplest to just mask the whole value
-        region including quotes rather than trying to preserve them).
-    """
+        where json_str[span_start:span_end] == the explanation string value, including its quote characters (the
+        collator masks the whole value region)."""
     label = normalize_label(window["label"])
     roles = window.get("roles", {}) or {}
 
@@ -421,42 +318,26 @@ def format_target_with_explanation_span(window, explanation=None, max_normal_tra
 
 def format_target_with_all_spans(window, explanation=None, max_normal_transactions=None,
                                   max_normal_attack=None, max_normal_benign=None):
-    """Builds the target JSON string AND returns character spans for
-    EVERY region that per-decision-log LOSS WEIGHTING needs to identify:
-      - the "label" field's VALUE span (for window-level label weighting)
-      - each "tx_roles" entry's VALUE span, keyed by the SAME transaction
-        index string used in tx_roles itself (for tag-level weighting)
+    """Builds the target JSON string AND returns the character spans needed for loss weighting:
+      - the "label" field's VALUE span (window-level label weighting)
+      - each "tx_roles" entry's VALUE span, keyed by the transaction index string used in tx_roles (tag-level
+        weighting)
 
-    NEW this cycle: max_normal_transactions passed through to
-    build_tx_roles() -- see that function's docstring for the critical
-    index-alignment rationale this whole feature depends on.
+    max_normal_transactions is passed to build_tx_roles(); see that function.
 
-    This is a SEPARATE function from format_target_with_explanation_span
-    (which only exposes the explanation span, for masking) -- kept
-    separate rather than overloading that function's return signature,
-    since masking (explanation) and weighting (label, tx_roles) are two
-    independent concerns with different call sites (data_collator.py's
-    tokenize_and_mask for masking; the training loop's weighted loss for
-    weighting).
+    Separate from format_target_with_explanation_span because masking (explanation) and weighting (label, tx_roles) have
+    different call sites.
 
     Returns:
         (json_str, label_span, tx_roles_spans)
         where:
-          json_str[label_span[0]:label_span[1]] == the label's JSON-
-            encoded value (e.g. "6" or "\"benign\"", NOT including the
-            "label" key itself)
-          tx_roles_spans is a dict {tx_index_str: (start, end)} where
-            json_str[start:end] == that transaction's JSON-encoded role
-            VALUE (e.g. "\"attacker\"", including its quotes)
+          json_str[label_span[0]:label_span[1]] == the label's JSON-encoded value (e.g. "6" or "\"benign\"", without
+            the "label" key)
+          tx_roles_spans is a dict {tx_index_str: (start, end)} where json_str[start:end] == that transaction's
+            JSON-encoded role VALUE (e.g. "\"attacker\"", including its quotes)
 
-    Built ENTIRELY by construction (measuring json.dumps() output of
-    progressively larger pieces), never by string-searching the final
-    JSON -- the same philosophy format_target_with_explanation_span
-    already uses, for the same reason: string-searching for a value like
-    "0" or "\"normal\"" is fragile (that exact text could coincidentally
-    appear elsewhere in the JSON), while building-and-measuring is exact
-    by construction.
-    """
+    The spans are obtained by construction (measuring json.dumps() output of progressively larger pieces), never by
+    searching the final JSON, where a value such as "0" or "\"normal\"" could also occur elsewhere."""
     label = normalize_label(window["label"])
     roles = window.get("roles", {}) or {}
 
@@ -574,11 +455,8 @@ def _strip_code_fences(text):
 
 
 def _light_repair_missing_commas(text):
-    """Fixes ""next_key": -> ","next_key": for known schema keys.
-
-    Observed on v7 bare eval: explanation string closed then next key
-    started without a comma (JSONDecodeError: Expecting ',' delimiter).
-    """
+    """Fixes ""next_key": -> ","next_key": for known schema keys (a model output can close the explanation string
+    and start the next key without a comma)."""
     s = text
     for key in _SCHEMA_JSON_KEYS:
         s = s.replace(f'""{key}":', f'","{key}":')
@@ -601,11 +479,9 @@ def extract_first_json_object(text):
     if repaired != candidates[0]:
         candidates.append(repaired)
 
-    # v7 salvage: the free-text `explanation` value is the #1 source of invalid
-    # JSON (unescaped inner quotes -> "Expecting ',' delimiter" on the
-    # explanation line). It is NOT scored, so if the raw parse fails, retry
-    # with the explanation value nulled out. Matches the value up to the
-    # closing quote that is immediately followed by ,"tx_roles" or }.
+    # The free-text `explanation` value is the most common source of invalid JSON (unescaped inner quotes). It is
+    # NOT scored, so if the raw parse fails, retry with the explanation value nulled out. Matches the value up to
+    # the closing quote that is immediately followed by ,"tx_roles" or }.
     for base in list(candidates):
         stripped = re.sub(
             r'"explanation"\s*:\s*".*?"(\s*(?:,\s*"tx_roles"|}))',
@@ -636,48 +512,26 @@ def extract_first_json_object(text):
 
 def validate_target_json(json_str, *, allow_null_explanation=False, allow_missing_tx_roles=False,
                           expected_n_transactions=None):
-    """Parses a (model-produced or gold) target JSON string and checks it
-    against the schema. Returns (is_valid, parsed_or_none, error_message).
+    """Parses a (model-produced or gold) target JSON string and checks it against the schema. Returns
+    (is_valid, parsed_or_none, error_message).
 
-    Parsing is salvage-aware (see extract_first_json_object): trailing junk
-    after a complete object, markdown fences, and a common missing-comma
-    glitch between schema keys are repaired before schema checks. Gold
-    targets from format_target() remain unchanged and still parse cleanly.
+    Parsing is salvage-aware (see extract_first_json_object): trailing text after a complete object, markdown fences and a
+    missing comma between schema keys are repaired before the schema checks. Gold targets from format_target() parse
+    unchanged.
 
     allow_null_explanation:
-      False (default / "strict") -- explanation must be a string (final schema).
-      True ("structural") -- explanation may be null. Use this for dry-run
-      generation checks: explanation is masked out of the training loss, so
-      a lightly-trained model often emits null there; that still counts as
-      pipeline mechanics working if the rest of the JSON shape is correct.
+      False (default, "strict") -- explanation must be a string.
+      True ("structural") -- explanation may be null. The explanation is masked out of the training loss, so a lightly
+      trained model often emits null there.
 
     allow_missing_tx_roles:
-      False (default / "strict") -- tx_roles must be present and be a dict.
-      True ("structural") -- tx_roles may be missing entirely. Same
-      rationale as allow_null_explanation: tx_roles is a NEW, larger part
-      of the target schema, and a lightly-trained model (e.g. at dry-run
-      scale) may not yet reliably produce it -- for early-training/dry-run
-      sanity checks, a valid label + role hashes with tx_roles absent
-      still demonstrates the core pipeline mechanics are working.
+      False (default, "strict") -- tx_roles must be present and be a dict.
+      True ("structural") -- tx_roles may be missing (for checks of a lightly trained model).
 
     expected_n_transactions:
-      Optional int. If provided AND tx_roles is present, additionally
-      checks that tx_roles has exactly this many entries (i.e. the model
-      tagged every transaction it was shown, not a subset). Pass
-      len(window["transactions"]) from the calling context if you want
-      this stricter completeness check; omit to skip it (e.g. for
-      allow_missing_tx_roles=True dry-run checks where partial output is
-      expected/acceptable).
-
-      IMPORTANT (this cycle): if normal-transaction capping is active
-      during training, callers evaluating a model's generation should
-      pass the FILTERED transaction count (i.e.
-      len(get_filtered_transactions(window, max_normal=...))), NOT the
-      raw len(window["transactions"]), or this check will incorrectly
-      fail for every capped window. This function itself does not know
-      whether capping was used to produce the window it's validating --
-      that context must come from the caller.
-    """
+      Optional int. If provided AND tx_roles is present, additionally checks that tx_roles has exactly this many entries.
+      With normal-transaction capping, pass the FILTERED count (len(get_filtered_transactions(window, max_normal=...))), NOT
+      len(window["transactions"]); this function does not know whether capping was used."""
     obj, parse_err = extract_first_json_object(json_str)
     if obj is None:
         return False, None, f"Not valid JSON: {parse_err}"
@@ -685,9 +539,8 @@ def validate_target_json(json_str, *, allow_null_explanation=False, allow_missin
     if not isinstance(obj, dict):
         return False, None, "Top-level JSON is not an object"
 
-    # v7 salvage: the model sometimes tags a tx "benign" (the window-level
-    # vocabulary) instead of "normal" -- same meaning. Coerce up front so it
-    # doesn't fail the whole window, regardless of which other check runs.
+    # The model sometimes tags a tx "benign" (the window-level vocabulary) instead of "normal", with the same
+    # meaning. Coerce it first, so that it does not fail the whole window.
     _txr = obj.get("tx_roles")
     if isinstance(_txr, dict):
         for _k, _v in list(_txr.items()):
@@ -810,7 +663,7 @@ if __name__ == "__main__":
             target_str, expected_n_transactions=len(case["window"]["transactions"])
         )
         assert is_valid, f"FAIL: generated target failed its own validation: {err}"
-        # confirm all fields always present, including the new tx_roles
+        # confirm all fields always present, including tx_roles
         for f in ["label", "attacker_tx", "victim_tx", "profit_tx", "oracle_tx", "explanation", "tx_roles"]:
             assert f in parsed, f"FAIL: field {f} missing from parsed target"
         # tx_roles must have exactly one entry per transaction, keyed by 1-based index
@@ -849,7 +702,7 @@ if __name__ == "__main__":
 
     print("All explanation-span self-tests passed.")
 
-    print("\n--- Testing NEW normal-transaction capping (this cycle) ---")
+    print("\n--- Testing normal-transaction capping ---")
     # Build a window with many normal transactions and few labeled ones,
     # matching the real-data pattern this feature targets (labels 3/4/5/6).
     many_normals_window = {
