@@ -30,7 +30,7 @@ For brevity, all eight classes are called attack classes, without implying that 
 }
 
 @misc{akkawi2026mined,
-  title     = {Mined front-running attacks on Ethereum: {NFT} and lending liquidation types ({L3}--{L7})},
+  title     = {Mined transaction-ordering competition cases on {Ethereum}: {NFT} and lending liquidation types},
   author    = {Akkawi, Mariam and Mershad, Khaleel},
   publisher = {Zenodo},
   year      = {2026},
