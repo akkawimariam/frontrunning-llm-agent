@@ -1,4 +1,4 @@
-"""Read-only chain checks for the Uncertain manual-verification cases (21 Oct 2026). No workbook is changed.
+"""Read-only chain checks for the Uncertain manual-verification cases. No workbook is changed.
 L3: ArtBlocks project invocations / maxInvocations when the victim's tx executed =
     projectTokenInfo at the end of block (victim block - 1) + project mints (Transfer from 0x0) in the victim's block
     with a lower transaction index than the victim (this includes the attacker's mint when both are in the same block).

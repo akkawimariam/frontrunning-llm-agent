@@ -1,18 +1,10 @@
-"""
-lora_merge_bench.py -- merge LoRA deltas into the cached bf16 base weights,
-replacing each PEFT-wrapped Linear with a single plain bf16 nn.Linear (no LoRA
-forward indirection). Mathematically: merged_W = W_base + scaling*(B@A),
-computed in fp32 then cast to bf16 -- an approximation (bf16 rounding of the
-SUM, vs the unmerged path's rounding of each matmul separately), not proven
-free. Documented in classify_tool.py as deliberately avoided for this reason;
-we validate with real ground truth before trusting it, same as every other
-change today. Never edits classify_tool.py or any production file.
+"""Merges the LoRA deltas into the cached bf16 base weights, replacing each PEFT-wrapped Linear with a single plain bf16
+nn.Linear: merged_W = W_base + scaling*(B@A), computed in fp32 and cast to bf16. This is an approximation (bf16 rounding of
+the SUM, instead of separate rounding of each matmul), so the script also compares it with the unmerged model.
 
-Usage:
-  python latency_sim/lora_merge_bench.py --check --n 150        # logit/label diff vs unmerged, same kernel
-  python latency_sim/lora_merge_bench.py --accuracy --n 200     # real ground-truth test-set accuracy, unmerged vs merged
-  python latency_sim/lora_merge_bench.py --time --recordings recent_a,range_b,range_c,range_d   # real T_block if accuracy is clean
-"""
+usage: python agent/lora_merge.py --check --n 150        logit/label differences from the unmerged model, same kernel
+       python agent/lora_merge.py --accuracy --n 200     accuracy on labelled test windows, unmerged vs merged
+       python agent/lora_merge.py --time --recordings recent_a,range_b,range_c,range_d     time per block"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

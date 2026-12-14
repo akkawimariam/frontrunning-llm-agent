@@ -1,15 +1,15 @@
-"""fastpath.py (2026-10-05) -- VERIFIED fast verdict for the reference system (label-stop semantics).
+"""Fast verdict path of the agent: the same label as greedy generation, with less work.
 
-Reference: classify_windows_batch([w], **REF_KW, stop_after_label=True) = full-prompt prefill + greedy decode until
-the label value is complete. Fast path computes the SAME greedy tokens with less work:
-  1. the 6 fixed prompt prefixes (instruction + routed tier-2 RAG context, text before '--- WINDOW:') are prefilled
-     ONCE and their KV cache reused (cropped back after every window);
+Reference: classify_windows_batch([w], **REF_KW, stop_after_label=True) = full-prompt prefill + greedy decode until the
+label value is complete. The fast path computes the SAME greedy tokens:
+  1. the fixed prompt prefixes (instruction + routed context, the text before '--- WINDOW:') are prefilled ONCE and their
+     KV cache reused (cropped back after every window);
   2. one forward over [window suffix + drafted output tokens] (draft = the benign answer '{\\n  "label": "benign",'),
      then at most a few incremental greedy steps if the model departs from the draft (attack labels).
-Certification: every emitted token must be the argmax with (top1 - top2) >= delta, where delta exceeds twice the
-largest logit drift ever measured between fast and reference path (calibrate.py). Then the reference argmax is the
-same token, so the reference produces the same tokens and the same label. Anything else -> None (caller falls back
-to the exact reference path)."""
+Certification: every emitted token must be the argmax with (top1 - top2) >= delta, where delta exceeds twice the largest
+logit drift measured between fast and reference path (calibrate.py). Then the reference argmax is the same token, so the
+reference produces the same tokens and the same label. Anything else -> None (caller falls back to the exact reference
+path)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -24,7 +24,7 @@ DRAFT_TEXT = '{\n  "label": "benign",'
 TEMPLATES = ('{\n  "label": "benign",', '{\n\n  "label": "benign",',
              'Based on the transactions provided, I have analyzed the window and determined that the label is:\n\n"benign"'
              '\n\nHere is the JSON object with the transaction roles:\n\n{\n  "label": "benign",')
-NUM_END = re.compile(r'"label"\s*:\s*"?([0-9]+)$')       # lever 4: number token just emitted (Llama-3 keeps <=3 digits in one token)
+NUM_END = re.compile(r'"label"\s*:\s*"?([0-9]+)$')       # early_digit: number token just emitted (Llama-3 keeps <=3 digits in one token)
 PROSE_LABEL = re.compile(r'(?:label is|label for this window (?:is|to be)|predict the label[^.:\n]{0,40}?(?:is|to be))\s*:?\s*\**\s*"?(benign|[0-9]+)"?(?=[^0-9A-Za-z])', re.I)
 SPEC_TEMPLATES = (   # recurring answer openings (from recorded outputs); drafts only, every token is checked vs argmax
     'Based on the transactions provided, I have analyzed the window and determined that the label is:\n\n',
@@ -41,17 +41,17 @@ class FastVerdict:
     def __init__(self, ct, model, tok, ref_kw, delta, max_steps=6, max_seq_length=17920, int8=False, templates=False, compile=False,
                  early_digit=False, prose_label=False, spec_templates=False, fast_argmax=False, lcp_reuse=False,
                  quote_rule=False, max_prefixes=0):
-        self.fast_argmax, self.lcp_reuse = fast_argmax, lcp_reuse          # option-2 levers 5 and 6 (opt-in)
+        self.fast_argmax, self.lcp_reuse = fast_argmax, lcp_reuse          # opt-in
         self.last_suffix = {}                                               # prefix text -> suffix kept in its cache
-        self.spec_templates = spec_templates                              # option-2 prose drafting (opt-in)
-        self.early_digit, self.prose_label = early_digit, prose_label    # option-2 levers 4 and 3 (opt-in)
+        self.spec_templates = spec_templates                              # prose drafting (opt-in)
+        self.early_digit, self.prose_label = early_digit, prose_label    # opt-in
         self.templates = templates                           # opt-in: template drafting + prose handled in the tree
         # opt-in: fast-path forwards go through torch.compile (Triton fused kernels); the exact path keeps the eager model
         self.fm = torch.compile(model, dynamic=True) if compile else model
         self.ct, self.model, self.tok, self.kw = ct, model, tok, ref_kw
         self.delta, self.max_steps, self.msl = delta, max_steps, max_seq_length
         self.draft = tok(DRAFT_TEXT, add_special_tokens=False)["input_ids"]
-        # lever 7 (opt-in): draft '{\n  "label": ' ending in the SPACE token; at that position the model's choice is
+        # quote (opt-in): draft '{\n  "label": ' ending in the SPACE token; at that position the model's choice is
         # ' "' (quoted -> always 'benign' in 11k recorded outputs) or ' ' (bare -> a digit, read from the next row)
         self.quote_rule = quote_rule
         if quote_rule:
@@ -111,9 +111,8 @@ class FastVerdict:
         items = [(prompt text, token ids), ...]. Rows are LEFT-padded so the draft positions line up; each row gets its
         own position ids (prefix length onward) and an attention mask that hides the padding, on a temporary copy of
         the prefix KV cache (the shared cache is not touched). A row is decided here only when its argmax tokens give
-        the label inside the draft (the finish() rule of lever 8); every other row -> None, and the caller runs the
-        unchanged single-window path on it. Labels can still differ from batch 1 through GEMM-shape numerics: that is
-        what the batch 2/4/8 label-identity test measures."""
+        the label inside the draft (the rule of finish()); every other row -> None, and the caller runs the
+        single-window path on it. Labels can still differ from batch 1 through GEMM-shape numerics."""
         if len(items) < 2:
             return [None] * len(items)
         from transformers import DynamicCache
@@ -214,7 +213,7 @@ class FastVerdict:
         try:
             with torch.no_grad(), self._mode():
                 m0 = 0
-                if self.lcp_reuse:                            # lever 6: reuse the previous window's shared opening
+                if self.lcp_reuse:                            # reuse the previous window's shared opening
                     prev = self.last_suffix.pop(ptext, None)
                     if prev and cache.get_seq_length() != L + len(prev):
                         prev = None                               # cache not in the expected state -> no reuse
@@ -232,7 +231,7 @@ class FastVerdict:
                 lg = o.logits[0]                              # row j predicts output token j
                 if self.fast_argmax and self.delta == 0 and not return_logits:
                     am_g = lg.argmax(-1)
-                    if between is not None:                   # lever 9: CPU work for the NEXT window runs here,
+                    if between is not None:                   # prefetch: CPU work for the NEXT window runs here,
                         between()                             # while this window's forward is still on the GPU
                     am = am_g.tolist()
                 else:
@@ -241,7 +240,7 @@ class FastVerdict:
                 j = 0
                 quote_benign = False
                 while True:
-                    a, m = (am[j], 99.0) if am is not None else self._top2(lg[j])   # lever 5: one sync for all rows
+                    a, m = (am[j], 99.0) if am is not None else self._top2(lg[j])   # fast_argmax: one sync for all rows
                     if self.quote_rule and j == len(self.draft) - 1 and a == self.quote_tok and out_tokens == self.draft[:j]:
                         out_tokens.append(a); margins.append(m); quote_benign = True; break
                     if return_logits:
@@ -268,7 +267,7 @@ class FastVerdict:
                             return self._fail("too_many_steps")
                         g = self._spec_guess(out_tokens) if (self.spec_templates and self.delta == 0) else []
                         if g:
-                            # speculative step (option 2, greedy): feed last token + drafted continuation in ONE forward,
+                            # speculative step (greedy): feed last token + drafted continuation in ONE forward,
                             # keep drafted tokens only while they equal the model's own argmax
                             o = self.fm(input_ids=torch.tensor([[out_tokens[-1]] + g], device=dev), past_key_values=cache,
                                         use_cache=True, logits_to_keep=len(g) + 1)
@@ -435,10 +434,10 @@ class FastVerdict:
         return {"leaves": leaves, "text": texts[0], "steps": budget["steps"]}
 
     # ------------------------------------------------------------------------------------------------------------
-    # lever 8 (option 2, opt-in): double-buffered fast path. launch() enqueues a window's main forward and returns at
+    # overlap (opt-in): double-buffered fast path. launch() enqueues a window's main forward and returns at
     # once (argmax rows copied to pinned host memory, CUDA event recorded); finish() reads them later. The GPU loop
     # launches window i+1 BEFORE finishing window i, so the GPU never waits for CPU bookkeeping. Same computations as
-    # verdict() (incl. lever 6/7); windows needing more steps (prose, '{\n\n', ...) are redone on a scratch prefix copy.
+    # verdict() (incl. lcp_reuse and quote); windows needing more steps (prose, '{\n\n', ...) are redone on a scratch prefix copy.
     def launch(self, ptext, ids):
         pids, cache = self._prefix(ptext)
         L = len(pids)

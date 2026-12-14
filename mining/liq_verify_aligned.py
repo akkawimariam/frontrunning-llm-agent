@@ -1,23 +1,13 @@
-"""
-Liquidation Aligned Dataset Verifier
-=====================================
-Spot-checks liquidation_oracle_displacement_aligned.json and
+"""Verifier of the aligned liquidation datasets: spot-checks liquidation_oracle_displacement_aligned.json and
 liquidation_atomic_sandwich_aligned.json.
 
-Structural differences from the NFT verifier, reflecting liquidation's
-actual shape:
-  - victim_details is EXPECTED to be empty for both P1 and P2A (no real
-    victim transaction exists -- see design notes in the aligner script).
-    This is NOT flagged as an issue.
-  - P1 entries in this file should ALL have a real oracle_details (the
-    no-oracle-tx entries were already excluded during alignment) -- if
-    any slip through empty, that's a real bug worth catching.
-  - P2A's attack_tx == victim_tx by design; victimTx is stored as null
-    here (not duplicated), so there's nothing to compare there.
-  - Duplicate check is on attackTx alone (not attackTx+victimTx like NFT),
-    since victimTx is always null for both liquidation patterns -- a pair
-    check would be meaningless here.
-"""
+Differences from the NFT verifier:
+  - victim_details is EXPECTED to be empty for both P1 and P2A (no victim transaction exists; see liq_align.py). This is NOT
+    flagged as an issue.
+  - P1 entries should ALL have a real oracle_details (entries without an oracle tx are excluded during alignment); an empty one
+    is reported as an issue.
+  - P2A's attack_tx == victim_tx by design; victimTx is stored as null, so there's nothing to compare there.
+  - The duplicate check is on attackTx alone (not attackTx+victimTx like NFT), since victimTx is always null for both patterns."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

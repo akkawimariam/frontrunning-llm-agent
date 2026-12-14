@@ -13,8 +13,8 @@ live agent does (continuous_ingest.build_windows_for_range(..., window_builder="
 then packed to at most 20 transactions by live_window_filter.prepare_role_blank_prompt_window.
 
 ``containment_hit`` decides whether a built window contains all attack transactions of a labelled case
-("discovered window", Section 4.2.1). Both functions are copied unchanged from the code that built the
-training windows.
+("discovered window", Section 4.2.1). The training windows were
+built with the same two functions.
 """
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path

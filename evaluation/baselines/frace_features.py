@@ -1,6 +1,6 @@
 """FRACE (Zhang et al., The Computer Journal 68(9), 2025) features on the dataset's windows.
 
-Input: 9- llm model training/raft_splits_v19/{train,val,test}_raft.json (read-only).
+Input: data/training_windows/{train,val,test}_raft.json (read-only).
 
 FRACE feature groups (paper §4.2): temporal {block_timestamp, block_number}, economic {cost, gain, profit in ETH
 and USD}, hash {frequency encoding of attack_hash, victim_hash}, gas {gas, gasPrice, outofGas}.

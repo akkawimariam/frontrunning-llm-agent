@@ -17,7 +17,7 @@ L5 (442): Nouns / Lil Nouns auctions are not among Bose's marketplaces and the p
   PlaceBid->AcceptBid front-run (needs an accept_bid victim, which Nouns auctions do not have).
 L3 (1,515): Bose's bulk minting (exceeding a per-transaction mint limit; no victim, no competition) is a different
   concept; no rule applies. For information only, the counts of same-block and strictly-higher-gas pairs are given.
-usage: bose_agreement.py -> ../outputs/bose_agreement.json (copied to baselines/bose_agreement.json)
+usage: compare_bose.py -> bose_agreement.json
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

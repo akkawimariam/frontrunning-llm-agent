@@ -21,12 +21,12 @@ attacker_details / victim_details shape:
   hash, from, to, gasPrice, timestamp, blockNumber, input, nonce,
   transactionIndex, value, status, gas, gasUsed, token_transfers, extra
 
-Decisions locked in with the user:
+Conventions:
   - direction (a): attacker_tx/victim_tx flattened to attackTx/victimTx hash strings
   - nft_transfers -> renamed token_transfers
   - EIP-1559 / pattern-specific extras -> nested "extra" sub-dict
-  - heuristic-computed sub-dicts (core_heuristics, classification, etc.) dropped —
-    HeuristicChecker v2 will recompute everything post-merge
+  - heuristic-computed sub-dicts (core_heuristics, classification, etc.) dropped;
+    heuristics/heuristic_definitions.py recomputes everything after the merge
   - labels: nft_mint_sniping=3, nft_buy_displacement=4, nft_auction_overbid=5
   - collection name dropped (not on-chain data, not needed for detection)
   - auction_overbid's nft_contract/noun_id -> nested in extra (no real token_transfers
@@ -115,8 +115,7 @@ def _status_to_int(status: Any) -> int:
 
 # ============================================================
 # ERC-721 / CryptoPunks TRANSFER LOG PARSING
-# (ported verbatim from phase3_only_displacement_detector.py's _parse_transfers,
-#  so token_transfers reconstruction matches the logic already validated on this data)
+# (same logic as _parse_transfers in nft_buy_displacement.py)
 # ============================================================
 def _parse_transfers(logs: List[Dict]) -> List[Dict]:
     transfers = []

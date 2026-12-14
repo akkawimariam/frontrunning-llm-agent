@@ -3,20 +3,16 @@ live_window_filter.py
 =====================
 Evidence-anchored transaction cap for live / role-blank classify windows.
 
-Training uses max_normal_attack=0 on role-tagged gold windows (~2-3 txs).
-Live and historical-replay classify windows are role-blank (no role tags),
-so the old path passed every transaction uncapped (15-26 txs).
+Live and historical-replay classify windows are role-blank (no role tags), so
+the packer selects the transactions by evidence:
 
-v1 (evidence-anchored pack):
-  Score txs, expand chronologically to LIVE_ROLE_BLANK_MAX_TX (4).
-
-v2 (training-shaped pack + resource-key tie-break):
   1. Score each tx (+ tip, interesting selector, token transfer, gas).
   2. Boost / tag txs touching builder resource_key (_live_construction).
   3. Set internal role ``evidence`` on tagged txs (filter-only; stripped
      from model-visible JSON by prompt_format.format_transaction).
   4. Apply max_normal_attack=0 (keep evidence legs, drop background).
-  5. If still > max_tx, trim chronologically around top-score span.
+  5. If still > LIVE_ROLE_BLANK_MAX_TX (20), trim chronologically around the
+     top-score span.
 
 Does NOT use ground-truth attacker/victim labels.
 """
@@ -30,13 +26,10 @@ import copy
 import os
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-# Was 4 to mimic the v12 role-based cap-0 training shape (attacker+victim only).
-# v13 retrains on role-blind windows keeping ~12 background txs, so the live
-# packer should pass most of the built window through instead of hard-isolating
-# a 2-tx displacement pair. Keep in sync with the retrain's
-# --max-normal-txns-attack / --max-normal-txns-benign value.
-# Overridable via env for the replay cap-sweep ablation (0/4/8/12/uncapped);
-# 0 or negative = no cap (pass the whole built window).
+# Maximum number of transactions in the packed prompt window. The model is trained
+# on role-blind windows with background transactions, so the live packer passes
+# most of the built window through. Overridable via env; 0 or negative = no cap
+# (pass the whole built window).
 try:
     LIVE_ROLE_BLANK_MAX_TX = int(os.environ.get("LIVE_ROLE_BLANK_MAX_TX", "20"))
 except ValueError:
@@ -44,13 +37,11 @@ except ValueError:
 if LIVE_ROLE_BLANK_MAX_TX <= 0:
     LIVE_ROLE_BLANK_MAX_TX = 10_000  # effectively uncapped
 
-# The 2-tx "displacement pair" shortcut in prepare_role_blank_prompt_window
-# dropped the gold attacker/victim legs 37-63% of the time for L0/L1/L7
-# (measured on the v14 replay): it picks a pair by gas-price ordering, which
-# often is not the real pair, then that pair REPLACES the whole window.
-# Disabled by default -- always use the mandatory-first / filtered pack, which
-# keeps the evidence-tagged legs and score-fills to LIVE_ROLE_BLANK_MAX_TX
-# (leg preservation 98-100% at max_tx=20). Re-enable via env for ablation.
+# Optional 2-tx "displacement pair" shortcut in prepare_role_blank_prompt_window:
+# it picks a pair by gas-price ordering and that pair REPLACES the whole window, so
+# it can drop the attacker/victim legs. Disabled by default: the mandatory-first /
+# filtered pack keeps the evidence-tagged legs and score-fills to
+# LIVE_ROLE_BLANK_MAX_TX.
 DISPLACEMENT_PAIR_SHORTCUT = os.environ.get("LIVE_DISPLACEMENT_PAIR_SHORTCUT", "0") == "1"
 EVIDENCE_SCORE_THRESHOLD = 200
 EVIDENCE_INTERNAL_ROLE = "evidence"
@@ -534,14 +525,12 @@ def _mark_prompt_evidence_roles(txs: List[dict]) -> List[dict]:
     """Tag every packed tx with internal ``evidence`` role for cap=0 filtering.
 
     ``format_prompt(..., max_normal_attack=0)`` drops all ``normal``/untagged
-    txs. Displacement and resource-key pack paths return bare txs (role None),
-    which previously produced ``--- WINDOW: 0 transactions ---`` and forced
-    the model to hallucinate (mostly label 7 → escalation → benign).
+    txs. Displacement and resource-key pack paths return bare txs (role None);
+    without the tag the prompt would contain an empty window.
 
     ``evidence`` is stripped from model-visible JSON by ``format_transaction``;
     it only survives until ``get_filtered_transactions`` runs inside
-    ``format_prompt``.
-    """
+    ``format_prompt``."""
     out: List[dict] = []
     for tx in txs:
         if not isinstance(tx, dict):
@@ -566,14 +555,13 @@ def prepare_role_blank_prompt_window(
     *,
     max_tx: int = LIVE_ROLE_BLANK_MAX_TX,
 ) -> dict:
-    """Training-shaped pack for role-blank live classify (v2).
+    """Training-shaped pack for role-blank live classification.
 
     Returns a new window dict whose ``transactions`` list is ready for
     ``format_prompt(..., max_normal_attack=0)``.
 
     Expects ``window`` txs already passed through
-    ``prompt_parity.normalize_window_for_training_prompt`` when live_mode.
-    """
+    ``prompt_parity.normalize_window_for_training_prompt`` when live_mode."""
     import live_ingest
     from window_filtering import get_filtered_transactions
 
@@ -642,7 +630,7 @@ def filter_live_role_blank_transactions_v1(
     *,
     max_tx: int = LIVE_ROLE_BLANK_MAX_TX,
 ) -> List[dict]:
-    """v1 evidence-anchored chronological cap (legacy / fallback)."""
+    """Evidence-anchored chronological cap (fallback)."""
     txs = [t for t in (window.get("transactions") or []) if isinstance(t, dict)]
     if not txs:
         return []

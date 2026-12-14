@@ -1,35 +1,20 @@
-"""
-lesson_store.py
-================
-Feedback-loop lesson store (methodology item 2, meeting 2026-09-25/26; see
-memory feedback-loop-design.md for the full design discussion). Runs the
-SAME referential-evidence rule checks confidence_gate.py already has for
-all 8 non-benign labels (L1-L4/L7 were already live via the publish bar;
-L0/L5/L6 were added 2026-09-28) against a model's own verdict on a window.
-When a rule fires, the verdict would be demoted to benign (mirroring
-verdict_rules.apply_attack_evidence_publish_bar's existing correction) and
-a "lesson" is recorded: this window FAMILY (event_anchored_window.py's
-own `_live_construction.family` tag, e.g. "ea_gasclone", "ea_to_sel") has
-now been caught claiming this WRONG_LABEL this many times.
+"""Lesson store: optional in-context lessons from caught mistakes (OFF in the released agent, apply_lessons=False).
 
-Lessons are looked up by family and rendered as a short text block that
-classify_tool.py's _build_prompt_for_window appends to the single-pass
-prompt when a caller passes apply_lessons=True (OFF by default -- see
-classify_windows_batch / classify_verdicts_batch). Nothing here runs
-unless explicitly invoked; importing this module has no side effects.
+Runs the referential-evidence checks of confidence_gate.py for all 8 attack labels against a model's verdict on a window.
+When a check fails, the verdict would be demoted to benign and a "lesson" is recorded: this window FAMILY (the
+`_live_construction.family` tag of event_anchored_window.py, e.g. "ea_gasclone", "ea_to_sel") has been caught claiming this
+WRONG_LABEL this many times.
 
-Design (agreed with user 2026-09-26/28):
-  - signature = (family, wrong_label) -- coarser than a specific window,
-    fine enough to actually generalize to new windows of the same shape.
-  - capped at MAX_LESSONS_PER_FAMILY (3) lessons per family; the entry
-    with the fewest confirmations is evicted when a NEW distinct lesson
-    would exceed the cap (an existing lesson being reconfirmed never
-    evicts anything).
-  - n_confirmed: how many independent times this exact (family,
-    wrong_label) pair has been caught. Lessons below MIN_CONFIRM_TO_SHOW
-    are tracked but not yet shown in the prompt (avoids a single noisy
-    catch immediately steering the model).
-"""
+Lessons are looked up by family and rendered as a short text block that _build_prompt_for_window of classify_tool.py adds to
+the prompt when a caller passes apply_lessons=True. Importing this module has no side effects.
+
+Design:
+  - signature = (family, wrong_label): coarser than a specific window, fine enough to generalize to new windows of the same
+    shape.
+  - at most MAX_LESSONS_PER_FAMILY (3) lessons per family; the entry with the fewest confirmations is evicted when a
+    distinct lesson would exceed the cap.
+  - n_confirmed: how many independent times this exact (family, wrong_label) pair has been caught. Lessons below
+    MIN_CONFIRM_TO_SHOW are tracked but not shown in the prompt."""
 
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -52,11 +37,9 @@ MIN_CONFIRM_TO_SHOW = 2   # a lesson needs >=2 independent catches before it's i
 
 _LOCK = threading.Lock()
 
-# One diagnose_claimed_* per predicted label. All return {"ok": bool,
-# "fail_reasons": [...], ...}; not ok == the rule would demote to benign.
-# L3/L4 share one function with a label_i kwarg; L0/L5/L6 are the
-# 2026-09-28 additions (staged -- see confidence_gate.py); L1/L2/L7 mirror
-# the already-live publish bar's own checks exactly.
+# One diagnose_claimed_* per predicted label. All return {"ok": bool, "fail_reasons": [...], ...};
+# not ok == the check would demote to benign. L3/L4 share one function with a label_i kwarg; L1/L2/L7 use the
+# same checks as the evidence publish bar.
 DIAGNOSE_BY_LABEL = {
     "0": cg.diagnose_claimed_displacement_evidence,
     "1": cg.diagnose_claimed_insertion_swap_evidence,
@@ -160,16 +143,12 @@ def record_mistake(
     correct_label: str = "benign", source: str = "rule", block: Optional[int] = None,
     window: Optional[dict] = None, wrong_parsed: Optional[dict] = None,
 ) -> Dict[str, dict]:
-    """Adds a new lesson or reinforces (n_confirmed += 1) an existing one.
-    Mutates and returns `store`. No-op (family=None) if the window has no
-    family tag -- there is nothing to key a lesson on.
+    """Adds a new lesson or reinforces (n_confirmed += 1) an existing one. Mutates and returns `store`. No-op if the window
+    has no family tag.
 
-    window / wrong_parsed (2026-09-29, for style="worked_example"): the
-    real window and the model's actual wrong output, captured once per
-    lesson (on creation and refreshed on each reconfirm) as a compact
-    few-shot demonstration -- see compact_window_summary /
-    compact_wrong_output_summary. Optional; omit to keep the lesson
-    text-only (styles "descriptive"/"imperative" don't need this)."""
+    window / wrong_parsed (for style="worked_example"): the real window and the model's wrong output, stored once per
+    lesson (on creation and refreshed on each reconfirmation) in compact form; see compact_window_summary /
+    compact_wrong_output_summary. Optional for the styles "descriptive"/"imperative"."""
     if not family:
         return store
     wrong = mistake["label"]
@@ -249,16 +228,8 @@ def log_violation(
     path: str, *, family: Optional[str], mistake: dict, window: dict, wrong_parsed: dict,
     correct_label: str = "benign", block: Optional[int] = None, tag: Optional[str] = None,
 ) -> None:
-    """Appends ONE full record per individual violation catch, unlike
-    record_mistake's aggregated lesson (which keeps only the single latest
-    example per family+wrong_label, overwritten on every reconfirm).
-
-    Added 2026-09-29 to answer "how much real mistake data do we actually
-    have" before committing to a DPO/fine-tune training run -- the 5 prior
-    demo runs only left ~15-30 aggregated lesson examples behind; this is
-    the real per-violation log going forward, meant to accumulate ACROSS
-    runs (append mode, default path is a single shared file at repo root
-    unless the caller points elsewhere)."""
+    """Appends ONE full record per individual violation, unlike record_mistake's aggregated lesson (which keeps only the
+    latest example per family+wrong_label). Append mode, so the log accumulates ACROSS runs at the same path."""
     rec = {
         "family": family,
         "wrong_label": mistake["label"],
@@ -279,18 +250,11 @@ def process_verdict(
     apply_correction: bool = True, block: Optional[int] = None,
     log_path: Optional[str] = None, tag: Optional[str] = None,
 ) -> tuple:
-    """One-shot helper for the replay harness: checks `parsed` against the
-    right rule, optionally demotes it to benign in place (apply_correction,
-    mirrors the live publish bar's own action) and optionally records the
-    lesson (record). Returns (parsed, fired: bool, mistake: dict|None).
-    Does NOT touch the real live pipeline -- this is the offline/replay
-    demo's own correction step; L0/L5/L6 are still not wired into
-    verdict_rules.apply_attack_evidence_publish_bar itself.
+    """One-shot helper for the replay runner: checks `parsed` against the rule of its label, optionally demotes it to benign
+    in place (apply_correction) and optionally records the lesson (record). Returns (parsed, fired: bool, mistake:
+    dict|None). Does NOT touch the live pipeline.
 
-    log_path (2026-09-29): if set, appends a full per-violation record via
-    log_violation EVERY time the rule fires (not just on new/reconfirmed
-    lessons) -- this is the raw training-data log, separate from `store`'s
-    capped, aggregated lesson view."""
+    log_path: if set, appends a full record via log_violation EVERY time the rule fires."""
     mistake = check_mistake(window, parsed)
     if mistake is None:
         return parsed, False, None
@@ -312,34 +276,15 @@ def render_lessons_block(
     store: Dict[str, dict], family: Optional[str], max_n: int = MAX_LESSONS_PER_FAMILY,
     style: str = "descriptive",
 ) -> Optional[str]:
-    """Short text block for the prompt, or None if there's nothing trusted
-    enough to show for this family yet (see MIN_CONFIRM_TO_SHOW).
+    """Short text block for the prompt, or None if there is nothing confirmed often enough to show for this family (see
+    MIN_CONFIRM_TO_SHOW).
 
-    style="descriptive" (original, 2026-09-28): a soft, explanatory note.
-    Tested twice (before_window and before_response prompt placement,
-    2026-09-28/29) -- 94.7% and 100% repeat-violation rates, i.e. no
-    measurable effect on either placement.
+    style="descriptive": a soft, explanatory note.
+    style="imperative": a rule-shaped constraint ("do NOT output X unless evidence Y is present").
+    style="worked_example": a demonstration with the past window (compact_window_summary), the model's wrong output on it
+    (compact_wrong_output_summary) and the correct answer.
 
-    style="imperative" (2026-09-29, cheap variant tried after both
-    placements failed with descriptive wording): a blunt, rule-shaped
-    HARD CONSTRAINT instead of a suggestion -- "do NOT output X unless
-    evidence Y is present" rather than "double-check evidence holds".
-    Testing whether phrasing as an enforceable rule (closer to how the
-    KB's own disambiguation rules are phrased) lands differently than a
-    descriptive aside for this model. RESULT: also ~100% repeat-violation
-    rate (demo4) -- wording/placement alone don't fix it either way.
-
-    style="worked_example" (2026-09-29, tried after BOTH descriptive and
-    imperative failed): a genuine few-shot demonstration instead of a
-    declarative rule -- shows the actual past window (compact_window_
-    summary), the model's own actual wrong output on it
-    (compact_wrong_output_summary), and the correct answer, so the model
-    can pattern-match a concrete example rather than follow an abstract
-    instruction. In-context learning is generally much stronger from
-    demonstration than from description, especially for small models --
-    this is a different MECHANISM, not just different phrasing of the
-    same mechanism the first two styles both tried.
-    """
+    With the descriptive and imperative styles the model repeated about 95-100% of the violations."""
     if not family:
         return None
     lessons = sorted(

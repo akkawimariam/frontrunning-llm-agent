@@ -1,19 +1,9 @@
-"""
-sdpa_bench.py -- test attn_implementation="sdpa" vs the current "flash_attention_2"
-for the verdict stage (grouped prefix cache, tier1). Loads a SECOND model instance
-with sdpa (classify_tool.py itself is never edited -- this only writes into its
-module-level cache the same way load_classifier() does, so classify_verdicts_batch
-picks it up transparently).
+"""Loads the model with a chosen attention kernel and compares the kernels ("sdpa" vs "flash_attention_2") on the verdict pass
+with the grouped prefix cache. The second model instance is placed in the module-level cache of classify_tool.py, as
+load_classifier() does, so classify_verdicts_batch uses it.
 
-Step 1 (fast): validate label agreement on 150 windows, flash-attn2 vs sdpa, both
-under the SAME grouped-prefix-cache code path used in context_cache_bench.py.
-Step 2 (only if step 1 passes): time sdpa on the full 236-tip x 4-range set,
-directly comparable to ctxcache_time_sweep.json's cfg=1:0 flash-attn2 result (mean 17.63s).
-
-Usage:
-  python latency_sim/sdpa_bench.py --validate --n 150
-  python latency_sim/sdpa_bench.py --time --recordings recent_a,range_b,range_c,range_d
-"""
+usage: python agent/model_loading.py --validate --n 150                                       label agreement
+       python agent/model_loading.py --time --recordings recent_a,range_b,range_c,range_d     time per block"""
 
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path

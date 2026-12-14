@@ -1,23 +1,17 @@
-"""Rebalance L2's attacker_tx gas-signature sub-pattern across train/val/test
-(2026-09-22 consistency-check fix, follow-up to rebalance_l7_splits.py).
+"""Rebalance L2's attacker_tx gas sub-pattern across train/val/test.
 
-Found: L2's attacker_tx is an out-of-gas revert (gasUsed == gas exactly) in
-97.5% of TRAIN windows but 0% of TEST and only 18.6% of VAL -- almost the
-exact opposite sub-population. Traced back to final_merged_splits_v7 (predates
-this session). This is a strong candidate for why the model learned
-"L2 = failure": it saw almost nothing else. The correct signature (per the
-user's own correction this session) is high_gas_efficiency, not failure.
+Before this step L2's attacker_tx is an out-of-gas revert (gasUsed == gas exactly)
+in 97.5% of TRAIN windows but 0% of TEST and 18.6% of VAL, so a model could learn
+"L2 = failure" instead of the actual signature (high gas efficiency).
 
-Fix: same method as rebalance_l7_splits.py -- move only windows, never split
-one, only ever move a window whose grouping_key is a GLOBAL SINGLETON (exists
-in exactly one window in the whole dataset), and keep every split's total
-size AND its total L2 count exactly fixed by swapping "exact" L2 windows for
-"nonexact" L2 windows 1-for-1 between train and each of val/test. No other
-label is touched.
+Method (as in rebalance_l7.py): move only whole windows, only ever a window whose
+grouping_key is a GLOBAL SINGLETON (exists in exactly one window in the whole
+dataset), and keep every split's total size AND its L2 count exactly fixed by
+swapping "exact" L2 windows for "nonexact" L2 windows 1-for-1 between train and
+each of val/test. No other label is touched.
 
 In:  final_merged_splits_v13_l7_rebalanced/{train,val,test}_final_merged.json
-Out: final_merged_splits_v14_l2_pattern_rebalanced/{train,val,test}_final_merged.json
-"""
+Out: final_merged_splits_v14_l2_pattern_rebalanced/{train,val,test}_final_merged.json"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

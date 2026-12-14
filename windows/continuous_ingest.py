@@ -1,46 +1,20 @@
 """
 continuous_ingest.py
 =====================
-Replaces live_ingest.py's ingest_next_window() (which fetched "the last
-N blocks relative to CURRENT chain head" independently each call -- see
-that function's own module docstring) with a CONTINUOUS, GAP-FREE
-tracker: always continues from the last block it actually finished
-processing, never silently skips blocks even if the caller is slow to
-consume them.
+CONTINUOUS, GAP-FREE block tracker: always continues from the last block it
+actually finished processing and never silently skips blocks, even if the
+caller is slow to consume them.
 
-WHY THIS REPLACEMENT WAS NEEDED (found via design review, 2026-08-19,
-not yet an observed bug in a real run -- but a real correctness gap
-identified before it could cause silent data loss in a live deployment):
-  live_ingest.ingest_next_window()'s old behavior: each call independently
-  computed "current chain head minus lookback_blocks to current chain
-  head." If the CALLER (detection) takes longer than one block interval
-  (~12s) to finish processing a window -- which every real timing
-  measurement tonight confirms is the NORMAL case (median 25-32s per
-  window, not 12s) -- then by the time ingestion is called again, the
-  chain head has moved forward by more than lookback_blocks. The OLD
-  window's blocks would already have fallen outside the new "last 3
-  blocks" range and would NEVER be revisited -- a SILENT GAP, not an
-  error, not a warning. For a monitoring system whose entire point is
-  not missing transactions, this is a correctness bug, not just an
-  efficiency concern.
-
-THE FIX: track last_processed_block explicitly (starting from current
-chain head - lookback_blocks + 1 on first call, so DEPLOYMENT START
-still respects the lookback_blocks convention -- this is NOT retroactive
-historical backfill, just "don't lose ground once running"). Every
-subsequent call advances the window END by exactly one block
+Taking "the last N blocks before the current chain head" at every call would
+lose blocks whenever detection takes longer than the head needs to move by N
+blocks. The tracker therefore keeps last_processed_block explicitly (starting
+from current chain head - lookback_blocks + 1 on the first call; no historical
+backfill). Every subsequent call advances the window END by exactly one block
 (end = last_processed + 1), and the window START is always
-end - lookback_blocks + 1 -- i.e. a rolling lookback_blocks-wide
-window. Consecutive windows overlap by lookback_blocks-1 blocks; every
-new head gets a dedicated full-width window; blocks are never silently
-skipped unless CatchupPolicy triggers an explicit logged gap jump.
-
-BUGFIX 2026-08-25 (steady-state 1-block window):
-  A prior version set start = last_processed + 1 in steady-state, which
-  produced width=1 windows after cold start (128/129 in the consolidated
-  live pilot) despite config lookback_blocks=3. Rolling lookback is now
-  applied on EVERY range, not only cold start / gap jump.
-"""
+end - lookback_blocks + 1, i.e. a rolling lookback_blocks-wide window.
+Consecutive windows overlap by lookback_blocks-1 blocks; every new head gets a
+dedicated full-width window; blocks are never skipped unless CatchupPolicy
+triggers an explicit logged gap jump."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -50,47 +24,29 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 import chain_tool
-import live_ingest  # reuses is_interesting_transaction, build_live_window unchanged
+import live_ingest  # is_interesting_transaction, build_live_window
 
 
 @dataclass
 class CatchupPolicy:
     """Controls behavior when the tracker has fallen behind the real
-    chain head by more than this many blocks (e.g. because the overall
-    pipeline -- ingestion + detection together -- has been slower than
-    block arrival for a sustained period, not just one slow window).
+    chain head by more than this many blocks (e.g. because ingestion and
+    detection together have been slower than block arrival for a sustained
+    period, not just one slow window).
 
     max_catchup_blocks: if the gap between last_processed_block and the
         current chain head exceeds this, the tracker does NOT try to
-        process every single block in between (which could take a very
-        long time and fall EVEN further behind while doing so -- a
-        death spiral). Instead it logs an explicit WARNING (this is a
-        real operational signal worth knowing about, not something to
-        hide) and JUMPS FORWARD to a lookback_blocks-wide window ending
-        at chain_head -- accepting the skipped END-blocks as a known,
-        LOGGED gap rather than a silent one. This is a deliberate
-        tradeoff: unbounded catchup risk vs. an honest, visible gap.
+        process every single block in between (it would fall further behind
+        while doing so). Instead it logs an explicit WARNING and JUMPS
+        FORWARD to a lookback_blocks-wide window ending at chain_head,
+        accepting the skipped END-blocks as a known, LOGGED gap.
 
-        DEFAULT = 32 BLOCKS (~6.4 minutes, one epoch) -- tied to
-        Ethereum's real post-Merge protocol finality structure, not an
-        arbitrary guess (confirmed 2026-08-19, see project chat log):
-        a block is "justified/safe" after one epoch (32 slots, 32
-        blocks at ~12s/slot = ~6.4 min), and reaches full, protocol-
-        guaranteed, mathematically-irreversible finality after TWO
-        epochs (64 blocks, ~12.8 min). 32 was chosen (not 64) as the
-        DEFAULT catchup threshold specifically because it's the
-        MORE CONSERVATIVE of the two real boundaries -- falling behind
-        by more than one epoch's worth of blocks is already a strong
-        signal something is operationally wrong (sustained
-        under-capacity, not a brief blip), and triggering the honest
-        gap-log at 32 rather than waiting until 64 gives you an earlier
-        warning. If you want the loosest possible bound that still
-        respects the HARD finality guarantee (i.e. "never let the
-        tracker fall behind further than the point past which no reorg
-        is even theoretically possible"), pass
-        CatchupPolicy(max_catchup_blocks=64) explicitly instead of
-        using this default.
-    """
+        DEFAULT = 32 BLOCKS (~6.4 minutes, one epoch), from Ethereum's
+        post-Merge finality structure: a block is "justified/safe" after
+        one epoch (32 slots, ~12s/slot) and final after TWO epochs
+        (64 blocks, ~12.8 min). 32 is the more conservative of the two
+        boundaries and gives the earlier warning. For the loosest bound that
+        still respects finality, pass CatchupPolicy(max_catchup_blocks=64)."""
     max_catchup_blocks: int = 32
 
 
@@ -256,22 +212,21 @@ def build_windows_for_range(
     but could be more if the range spans many blocks after a catchup
     jump -- each window still respects
     live_ingest.build_live_window's max_transactions safety cap
-    independently, this function does NOT batch everything in the range
-    into one giant window).
+    independently).
 
     window_builder:
-      "proximity" (default) -- live_proximity_window tip-first hot path
-      "token_centric" -- L0/L1: group by non-base token, agent classifies
-      "hybrid" -- proximity + token_centric + supplements (legacy baseline)
-      "resource_key" -- unified typed resource-key grouper (all 8 labels)
+      "event_anchored" -- event-anchored + resource-key builders, as used by the live agent
+      "proximity" (default) -- live_proximity_window tip-first path
+      "token_centric" -- L0/L1: group by non-base token
+      "hybrid" -- proximity + token_centric + supplements
+      "resource_key" -- typed resource-key grouper (all 8 labels)
 
     ext_back_blocks: resource_key/event_anchored only -- how many blocks
-      before end_block are fetched for the builders (default 5 = legacy
-      6-block span; 3 = latest block + 3 previous = 4 blocks).
+      before end_block are fetched for the builders (default 5 = 6-block
+      span; 3 = latest block + 3 previous = 4 blocks, the live setting).
 
     Attaches ``_phase_timing`` on each returned window:
-      lean_fetch_s, rpc_build_total_s (from proximity), build_wall_s.
-    """
+      lean_fetch_s, rpc_build_total_s (from proximity), build_wall_s."""
     import time
 
     t0 = time.monotonic()
@@ -366,7 +321,7 @@ def build_windows_for_range(
                     tip_first=tip_first,
                     max_window_tx=max_transactions_per_window,
                 )
-            except Exception as e:  # never let the new path break a build
+            except Exception as e:  # an error here must not break a build
                 print(f"[event_anchored] FAILED ({type(e).__name__}: {e}); "
                       f"resource_key windows only")
                 ea_windows = []

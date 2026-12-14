@@ -1,12 +1,11 @@
-"""cpu_worker.py (2026-10-06) -- OPTION 2 lever 10 (opt-in): a CPU side-worker that runs the SAME fast path on the
-Xeon's AMX units for a share of the smallest windows, in parallel with the GPU.
+"""Optional CPU side-worker (--cpu-worker, not used in the deployed agent): runs the SAME fast path on the CPU's AMX units
+for a share of the smallest windows, in parallel with the GPU.
 
-Same model bit-for-bit: the GPU process exports its in-memory weights (NF4-dequantised base + merged LoRA, bf16) with
+Same weights bit for bit: the GPU process exports its in-memory weights (NF4-dequantised base + merged LoRA, bf16) with
 export_weights(); the worker builds a plain Llama skeleton from the same config and loads exactly those tensors.
-Arithmetic differs from the GPU (CPU bf16 kernels, SDPA attention), so -- like every option-2 lever -- the CPU path
-is validated on the full-test windows it would receive and on the live decisions before use.
+Arithmetic differs from the GPU (CPU bf16 kernels, SDPA attention), so labels can differ on borderline windows.
 
-API (used by fastpipe2.py --cpu-worker):
+API (used by realtime.py --cpu-worker):
   export_weights(model, path)               GPU process, start-up only
   cpu_worker_main(path, cfg_dir, q_in, q_out, ready, nthreads)   separate process"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path

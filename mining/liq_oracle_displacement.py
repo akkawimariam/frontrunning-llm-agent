@@ -1,8 +1,8 @@
 """
-phase3_oracle_displacement_detector.py
+Liquidation oracle displacement detector (label 6)
 ═══════════════════════════════════════════════════════════════════════════════
 
-Detector — ORACLE_DISPLACEMENT  (Label 0, replaces Displacement Detector)
+Detector — ORACLE_DISPLACEMENT
 
 Detects liquidations where a bot front-ran a price oracle update by acting
 on a position that was already liquidatable at block B_{i-1}. The liquidator
@@ -95,23 +95,13 @@ ANSWER_UPDATED_TOPIC = "0x0559884fd3a460db3073b7fc896cc77986f16e378210ded4318617
 # How many blocks before B_i to scan for oracle updates
 ORACLE_SCAN_WINDOW = 3   # H5: update within the three preceding blocks (paper, Section 3.4.1)
 
-# ── ASSET-AWARE ORACLE FILTERING (added after diagnostic confirmed 80.5% of
-# original oracle attachments were for a causally IRRELEVANT asset) ──
+# ── ASSET-AWARE ORACLE FILTERING ──
 #
-# These two maps are loaded ONCE from files already produced by
-# fetch_oracle_asset_descriptions.py (which queried description() on all
-# 702 oracle_contract addresses and symbol() on all 56 collateral/debt
-# asset addresses seen in the original dataset -- see that script for the
-# on-chain lookup methodology). NO new RPC calls happen here; this rerun
-# is a pure re-scan of already-loaded historical block_data using these
-# precomputed lookups, exactly as agreed (H1-H4 gating stays untouched;
-# only oracle attachment changes).
+# These two maps are loaded ONCE from mining/reference/ (description() of the 702 oracle_contract addresses and symbol()
+# of the 56 collateral/debt asset addresses, read on chain). No RPC calls are made here.
 #
-# If these files are missing, both maps default to empty dicts and every
-# oracle-lookup call falls back to the ORIGINAL unfiltered behavior
-# automatically (target_symbols becomes None whenever ASSET_SYMBOLS is
-# empty -- see process_liquidation below), so this rerun is safe to run
-# even before/without these files present, for A/B comparison purposes.
+# If the files are missing, both maps default to empty dicts and every oracle lookup falls back to the unfiltered
+# behaviour (target_symbols becomes None whenever ASSET_SYMBOLS is empty; see process_liquidation below).
 ORACLE_DESCRIPTIONS_PATH = os.environ.get(
     "ORACLE_DESCRIPTIONS_PATH",
     str(__import__("paths").ORACLE_DESCRIPTIONS),
@@ -188,7 +178,7 @@ def get_effective_gas_price(tx: Dict, receipt: Dict) -> int:
     return _hex_to_int(tx.get("maxFeePerGas"))
 
 # ─────────────────────────────────────────────────────────────
-# LOG DECODERS  (copied from phase3_only_displacement_liq_detector.py)
+# LOG DECODERS
 # ─────────────────────────────────────────────────────────────
 
 # Known liquidation log topics
@@ -316,7 +306,7 @@ def load_health_factor_index(path: str) -> Dict[Tuple[int, str], Dict]:
 # ─────────────────────────────────────────────────────────────
 # BLOCK LOADER + GAS MEDIAN
 # Prefer flat blocks/ on disk; fall back to blocks.zip
-# (same BlockStore pattern as align_liquidation_dataset.py).
+# (same BlockStore pattern as liq_align.py).
 # ─────────────────────────────────────────────────────────────
 
 class BlockStore:
@@ -481,23 +471,13 @@ def _parse_feed_description(desc):
 
 
 def _is_asset_relevant(oracle_contract, target_symbols, oracle_descriptions):
-    """
-    True if the oracle_contract's parsed base symbol matches ANY symbol in
-    target_symbols (the liquidation's actual collateral/debt asset
-    symbols, either-leg match per the earlier design decision).
+    """True if the oracle_contract's parsed base symbol matches ANY symbol in target_symbols (the symbols of the liquidation's
+    collateral and debt assets).
 
-    oracle_descriptions: precomputed {address: description_string} map,
-    e.g. loaded from oracle_contract_descriptions.json (fetched once via
-    on-chain description() calls -- NOT re-fetched here, since this
-    detector operates on pre-fetched historical block_data, not live RPC).
+    oracle_descriptions: precomputed {address: description_string} map, loaded from oracle_contract_descriptions.json.
 
-    If the oracle_contract isn't in the map at all (a NEW contract not
-    seen in the original 702-address population), or its description
-    doesn't parse into a clean pair, this conservatively returns False
-    (unknown/unresolvable relevance is NOT treated as a match) rather than
-    guessing -- consistent with the diagnostic script's earlier convention
-    of marking such cases distinctly rather than defaulting to a match.
-    """
+    If the oracle_contract isn't in the map, or its description doesn't parse into a clean pair, this conservatively returns
+    False: unknown relevance is NOT treated as a match."""
     if not target_symbols:
         return False
     desc = oracle_descriptions.get(_norm(oracle_contract))
@@ -509,40 +489,21 @@ def _is_asset_relevant(oracle_contract, target_symbols, oracle_descriptions):
 
 def find_oracle_update(block_num: int, target_symbols: Optional[Set[str]] = None,
                         oracle_descriptions: Optional[Dict] = None) -> Dict:
-    """
-    Scan B_{i-ORACLE_SCAN_WINDOW} to B_{i-1} for a Chainlink AnswerUpdated
-    event. Returns the closest ASSET-RELEVANT oracle update found (nearest
-    to B_i among updates whose feed matches target_symbols), or an empty
-    dict if none found.
+    """Scan B_{i-ORACLE_SCAN_WINDOW} to B_{i-1} for a Chainlink AnswerUpdated event. Returns the closest ASSET-RELEVANT oracle
+    update found (nearest to B_i among updates whose feed matches target_symbols), or an empty dict if none found.
 
-    BUGFIX / DESIGN CHANGE: the original implementation used topic-only
-    matching with NO asset filter, returning simply the closest oracle
-    update regardless of what it priced -- confirmed via diagnostic
-    (fetch_oracle_asset_descriptions.py + diagnose_oracle_match_sanity_
-    check.py) that this attached a causally IRRELEVANT oracle update for
-    80.5% of the 11,072 entries in the original dataset (e.g. a REP/USD
-    update attached to an ETH/USDC liquidation). H1-H4 gating is entirely
-    independent of this oracle-attachment step (confirmed by code
-    inspection -- classification/self-liquidation/gas-median checks never
-    read oracle_info), so this fix does NOT change which liquidations
-    qualify -- it only changes what gets attached to each already-
-    qualifying entry, and may leave oracle_details empty for entries where
-    no asset-relevant update exists in the scan window at all.
+    Without the asset filter, the closest update of any kind is irrelevant for the liquidated assets in 80.5% of 11,072 cases
+    (e.g. a REP/USD update attached to an ETH/USDC liquidation).
 
-    target_symbols: set of uppercase token symbols relevant to this
-    specific liquidation (e.g. {"ETH", "USDC"} for collateral+debt,
-    either-leg match). If None, falls back to the OLD unfiltered behavior
-    (for backward compatibility / A-B comparison runs).
-    oracle_descriptions: {contract_address: description_string} map,
-    precomputed once via on-chain description() calls (see
-    fetch_oracle_asset_descriptions.py) -- NOT fetched live here.
+    target_symbols: set of uppercase token symbols relevant to this specific liquidation (e.g. {"ETH", "USDC"} for
+        collateral+debt, either-leg match). If None, no asset filter is applied.
+    oracle_descriptions: {contract_address: description_string} map (mining/reference/oracle_contract_descriptions.json).
 
     AnswerUpdated(int256 indexed current, uint256 indexed roundId, uint256 updatedAt)
-      topics[0] = event sig
-      topics[1] = current price (indexed int256)
-      topics[2] = roundId (indexed uint256)
-      data      = updatedAt (uint256)
-    """
+    topics[0] = event sig
+    topics[1] = current price (indexed int256)
+    topics[2] = roundId (indexed uint256)
+    data      = updatedAt (uint256)"""
     asset_filter_active = target_symbols is not None and oracle_descriptions is not None
 
     for delta in range(1, ORACLE_SCAN_WINDOW + 1):
@@ -798,13 +759,9 @@ def process_event(
     same_block_oracle = None
     h2_subtype = ""
 
-    # Derive this liquidation's relevant asset symbols (collateral + debt,
-    # either-leg match) from the precomputed asset_address_symbols map
-    # (fetched once via on-chain symbol() calls -- see
-    # fetch_oracle_asset_descriptions.py). If the global maps weren't
-    # loaded (ASSET_SYMBOLS / ORACLE_DESCRIPTIONS are empty), target_symbols
-    # is None and both oracle-lookup functions fall back to their original
-    # unfiltered behavior automatically.
+    # Derive this liquidation's relevant asset symbols (collateral + debt, either-leg match) from the precomputed
+    # asset_address_symbols map. If the maps weren't loaded, target_symbols is None and both oracle-lookup functions
+    # run without the asset filter.
     target_symbols = None
     if ASSET_SYMBOLS:
         collateral_addr = _norm(decoded.get("collateral", ""))
@@ -829,14 +786,9 @@ def process_event(
                 break
 
         if liquidator_tx_index is not None:
-            # IMPORTANT: this call is a GATING condition for BLOCK_STATE
-            # classification (H2) -- finding ANY same-block oracle update
-            # is what defines this case as front-running at all. The asset
-            # filter must NEVER be applied here, or it would incorrectly
-            # shrink which liquidations qualify as BLOCK_STATE, contradicting
-            # the agreed constraint that H1-H4 gating stays unchanged.
-            # Asset-relevance is checked SEPARATELY below, for annotation
-            # only, once the gate has already passed on its original terms.
+            # IMPORTANT: this call is a GATING condition for the BLOCK_STATE classification (H2): finding ANY same-block
+            # oracle update is what defines this case as front-running. The asset filter must NOT be applied here; asset
+            # relevance is checked SEPARATELY below, once this gate has passed.
             same_block_oracle = find_same_block_oracle_update(block_data, liquidator_tx_index)
 
         if same_block_oracle is None:
@@ -890,9 +842,8 @@ def process_event(
         ) if (target_symbols and ORACLE_DESCRIPTIONS) else None
         oracle_info = {
             "oracle_tx_hash":      same_block_oracle["oracle_tx_hash"],
-            # Fall back to liquidation block_num when block JSON lacked a
-            # recognizable number key (BUGFIX: previously left oracle_block
-            # null for all BLOCK_STATE → align dropped them as uncached).
+            # Fall back to the liquidation block_num when the block JSON lacks a recognizable number key; a null
+            # oracle_block would make the aligner drop the entry as uncached.
             "oracle_block":        same_block_oracle.get("oracle_block") or block_num,
             "oracle_delta_blocks": same_block_oracle["oracle_delta_blocks"],
             "oracle_contract":     same_block_oracle["oracle_contract"],
@@ -911,21 +862,11 @@ def process_event(
             else (None if oracle_info.get("oracle_tx_hash") is None else False)
         )
 
-    # ── H5 (NEW, REAL GATE): oracle asset relevance ──
-    # Per explicit design decision: "oracle displacement" as a causal claim
-    # requires the attached oracle update to actually correspond to the
-    # liquidated collateral/debt asset -- not merely be the temporally
-    # nearest update of ANY kind. Confirmed via diagnostic (fetch_oracle_
-    # asset_descriptions.py + diagnose_oracle_match_sanity_check.py) that
-    # the previous any-asset behavior attached an irrelevant oracle update
-    # for 80.5% of entries (e.g. a REP/USD update on an ETH/USDC
-    # liquidation). This is now a REAL rejection gate, not observational
-    # annotation: a case is only CONFIRMED if oracle_asset_matches_
-    # liquidation is True. Cases where it's False (relevant-asset search
-    # found nothing, i.e. oracle_info empty) or None (target_symbols/
-    # ORACLE_DESCRIPTIONS unavailable -- treated conservatively as NOT
-    # passing the gate, since relevance could not be verified) are rejected
-    # here, before any stats/record are built for them.
+    # ── H5 (gate): oracle asset relevance ──
+    # "Oracle displacement" requires the attached oracle update to concern the liquidated collateral/debt asset, not
+    # merely to be the nearest update of ANY kind. A case is only CONFIRMED if oracle_asset_matches_liquidation is
+    # True. Cases where it is False (no relevant update in the scan window) or None (relevance could not be verified)
+    # are rejected here, before any stats/record are built for them.
     asset_match = oracle_info.get("oracle_asset_matches_liquidation")
     if asset_match is not True:
         stats["rejected_oracle_asset_irrelevant"] = stats.get("rejected_oracle_asset_irrelevant", 0) + 1
@@ -1019,7 +960,7 @@ def main():
 
     hf_index = load_health_factor_index(S2_5_HF_FILE)
     if not hf_index:
-        log.error("Health factor index empty — run phase2_5_health_factor.py first")
+        log.error("Health factor index empty — run liq_health_factors.py first")
         sys.exit(1)
 
     stats = {
@@ -1075,7 +1016,7 @@ def main():
     log.info("=" * 60)
     log.info(f"CONFIRMED detections : {stats['confirmed']:,}")
     log.info(f"  CONFIRMED_NETWORK_STATE (liquidatable at B_i-1)        : {stats.get('confirmed_network_state', 0):,}")
-    log.info(f"  CONFIRMED_BLOCK_STATE (same-block oracle, new path)    : {stats.get('confirmed_block_state', 0):,}")
+    log.info(f"  CONFIRMED_BLOCK_STATE (same-block oracle)              : {stats.get('confirmed_block_state', 0):,}")
     log.info(f"  CONFIRMED (strong gas, ratio <= {GAS_RATIO_WEAK_THRESHOLD}x) : {stats.get('confirmed_strong_gas', 0):,}")
     log.info(f"  CONFIRMED_WEAK_GAS (ratio > {GAS_RATIO_WEAK_THRESHOLD}x)    : {stats.get('confirmed_weak_gas', 0):,}")
     log.info(f"  CONTESTED (other liquidator(s) same block, same borrower)  : {stats.get('confirmed_contested', 0):,}")

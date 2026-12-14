@@ -7,7 +7,7 @@ Inputs (written by the mining stage, Sections 3.3 and 3.4, or placed by hand):
   work/mining/nft/aligned_output/nft_*_with_normals.json                        L3, L4, L5
   work/mining/liquidation/aligned_output/liquidation_*_with_normals.json        L6, L7
 
-Steps (each runs the original script unchanged):
+Steps:
   merge     concatenate L0-L2, L3, L4, L5, L6, L7 into one schema           -> unified_dataset_all_8_labels.json
             (oracle displacements without a retrievable oracle update and duplicate liquidation events were
              already dropped by mining/liq_align.py; buy displacement keeps at most five victims per transfer

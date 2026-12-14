@@ -1,104 +1,38 @@
 """
 confidence_gate.py
 ===================
-NEW module, this redesign cycle. Implements Stage 3 of the redesigned
-pipeline: after a bare classify_windows_batch() call, decide -- per
-window, cheaply, with no extra model call -- whether the fast lane can
-commit to this verdict, or whether it needs to go to the escalation lane
-(RAG-conditioned regeneration, and possibly a block-lookahead decision).
+Structural checks on a parsed verdict, and the evidence checks for the role
+transactions it names. All checks are rule-based: no extra model call and no
+generation-confidence signal (e.g. log-probability of the label token).
 
-DELIBERATELY V1 / CHEAP FIRST: this version uses only signals that are
-already free (structural consistency, a narrow residual-pattern check,
-tx_roles shape) -- NOT a generation-confidence signal (e.g. average
-logprob of the label token). That signal was discussed and rejected for
-v1: computing it correctly means locating the label token's position
-inside a JSON blob (nontrivial -- similar span-finding work to what
-target_format.py already does for training-time masking) and requires
-requesting output_scores from generate(), which classify_tool.py's
-current batched path does not do. Ship this simpler gate first, measure
-its real escalation rate + accuracy via benchmark_pipeline.py against
-real labeled data, and only add generation-confidence as a v2 signal if
-the simpler gate's numbers show it's actually needed -- don't build the
-harder signal on faith.
+assess_confidence(...) returns escalate / triggers / reasons. Triggers:
 
-ADDITIVE model self-flag (optional, NOT in this module): when the fast
-lane requests self_flagged_uncertain on the same classify call,
-fast_lane.route_after_classify ORs that onto escalate without removing
-any gate trigger. This module stays structural-only so its validated
-~9.4% escalation precision stays measurable in isolation.
+  1. INVALID_PARSE -- the output is not a valid verdict; always escalate.
 
-*** v1.1 UPDATE (this cycle), grounded in the full 2352-window
-benchmark_pipeline.py run: blanket escalation on CONFUSABLE-GROUP
-membership was measured directly and is REMOVED. It flagged 1661/2352
-windows (70.6%) -- far too high to keep the two-lane throughput math
-intact -- while being almost entirely unnecessary: of the 1450 windows
-where confusable_group was the ONLY trigger (structural_inconsistency
-did not also fire), 1443/1450 (99.52%) were already correct. The 211
-real errors among the flagged set were essentially all already caught by
-structural_inconsistency alone (210 of the 211 "both triggers fired"
-wrongs, all true-0-predicted-1; 1 structural-only wrong). The remaining
-7 errors that structural_inconsistency alone would have missed were ALL
-the same specific pattern: predicted label 1, null profit_tx, no
-"profit" role in tx_roles -- true label 0 in every one of the 7 cases.
-That specific pattern is now its own narrow trigger (RESIDUAL_NULL_PROFIT,
-see below) instead of a blanket rule over the whole confusable-label
-space. This drops escalation from 70.6% to roughly 9% (~211-218/2352)
-while keeping ~217/218 of the real errors inside the flagged set.
+  2. STRUCTURAL_INCONSISTENCY (consistency_tool.check_structural_consistency)
+     -- the output contradicts its own schema.
 
-*** v1.2 UPDATE (this cycle), grounded in a benchmark_pipeline.py re-run
-against the v1.1 gate: inspecting the 17 windows that were wrong but NOT
-escalated exposed two more real gaps, neither of which is the
-"residual_null_profit" shape v1.1 assumed:
+  3. MALFORMED_OR_DUPLICATE_HASH -- a role hash has the wrong format, or the
+     same hash is used for two roles.
 
-  - 7 of the 17 had predicted_label=None -- the model's output failed to
-    parse as valid JSON entirely, and v1.1's gate did nothing special for
-    that case. An unparseable verdict must always escalate; there was
-    simply no check for it before now. New trigger: INVALID_PARSE.
+  4. REFERENTIAL_INTEGRITY_VIOLATION -- a role hash or tx_roles index does not
+     belong to the window.
 
-  - Of the 10 parsed misses, 6 were predicted=1/true=0 (the pattern
-    residual_null_profit targeted) but only 1 actually had an empty
-    profit_tx-shaped signal (1 had profit_tx duplicating victim_tx's
-    hash value -- a role collision, not a null). The other 5 had
-    profit_tx populated with a plausible-looking hash: the model
-    confidently fabricated a complete profit leg rather than leaving one
-    out. residual_null_profit structurally cannot catch that (the field
-    isn't null), and one case (profit_tx only 40 hex chars -- an address
-    length, not a 64-char tx hash) is simply malformed. New trigger:
-    MALFORMED_OR_DUPLICATE_HASH -- catches the role-collision and
-    wrong-length cases directly, at zero extra model cost. The remaining
-    ~5 fully-hallucinated-but-well-formed-hash cases need a referential
-    integrity check against the window's real transaction list (does
-    profit_tx actually belong to this window at all) -- NOT yet
-    implemented; needs the window's known tx-hash list threaded into
-    assess_confidence, which isn't wired up yet.
+  5. STRUCTURAL_PRECONDITION_VIOLATION -- the window lacks the minimum structure
+     of the predicted label. Label 2 uses the evidence pack of the label-2
+     heuristics (no victim_tx required). Label 1 requires the sandwich shape.
+     Labels 0/3/4/5/6 need >=2 txs; label 7 needs >=1.
 
-FIVE ESCALATION TRIGGERS, checked in this file:
+     Label 7 is a partial check only: the window must contain a real liquidation
+     event or a known liquidation call selector. It does not validate the
+     swap-funded back-run itself (that needs receipt heuristics). No to-address
+     allow/deny list is used.
 
-  1. INVALID_PARSE -- unparseable verdict; always escalate.
-
-  2. STRUCTURAL INCONSISTENCY (consistency_tool.check_structural_consistency)
-     -- model's own output contradicts its own schema.
-
-  3. MALFORMED_OR_DUPLICATE_HASH -- bad/duplicate role hashes.
-
-  4. STRUCTURAL_PRECONDITION_VIOLATION -- objective WINDOW vs predicted
-     label min-structure (not model self-confidence). Label 2 mirrors
-     unified_heuristic_checker.analyze_label_2's evidence pack. Label 1
-     mirrors Insertion sandwich shape. Labels 0/3/4/5/6 need >=2 txs;
-     label 7 needs >=1. Label 2 does NOT require victim_tx.
-
-     Label 7 PARTIAL/NEGATIVE eligibility (NOT a full Label-7 evidence
-     pack): predicted 7 fails fast-lane if no window tx has an outer
-     call selector in KNOWN_LIQUIDATION_CALL_SELECTORS (Aave/Compound
-     liquidationCall/liquidateBorrow from phase2_block_fetcher). This
-     only closes the opaque-selector ineligible path; it does NOT
-     validate Atomic Sandwich (needs receipt swap+liq heuristics).
-     No to-address allow/deny list is part of this check.
-
-  5. INCOMPLETENESS -- at live edge, attacker without closing profit/oracle
-     role may still complete in the next block. Callers MUST pass
+  6. INCOMPLETENESS -- at the live edge, an attacker without its closing
+     profit/oracle role may still complete in the next block. Callers must pass
      at_live_edge correctly (False for replay).
-"""
+
+A model self-flag (self_flagged_uncertain) is not part of this module."""
 
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -139,16 +73,12 @@ LABEL_MIN_WINDOW_TX = {
     7: 1,
 }
 
-# Outer-call liquidation selectors only (NOT flashLoan).
-# Provenance: 2- Mining liquidation cases/phase2_block_fetcher.py
-# ALL_LIQ_SELECTORS liquidation-call subset, and
-# phase3_only_displacement_liq_detector.py ALL_LIQ_SELECTORS —
-# keccak256-verified signatures, not hand-guessed.
+# Outer-call liquidation selectors only (NOT flashLoan), from the signatures:
 #   AAVE_LIQUIDATION_SELECTOR   = liquidationCall(address,address,address,uint256,bool)
 #   COMPOUND_LIQUIDATE_SELECTOR = liquidateBorrow(address,uint256,address)
 #   CETHER_LIQUIDATE_SELECTOR   = liquidateBorrow(address,address)
-# Flash-loan selectors from phase2 (5cffe9de / ab9c4b5d) are intentionally
-# excluded — they are liquidation-related, not liquidation calls.
+# Same list as ALL_LIQ_SELECTORS in mining/liq_fetch_blocks.py, without the
+# flash-loan selectors (5cffe9de / ab9c4b5d).
 KNOWN_LIQUIDATION_CALL_SELECTORS = frozenset({
     "0x00a718a9",  # Aave V1/V2 liquidationCall
     "0xf5e3c462",  # Compound cERC20 liquidateBorrow
@@ -227,26 +157,16 @@ def _check_malformed_or_duplicate_hash(parsed):
 def _check_referential_integrity(parsed, window: Optional[dict]):
     """Does every claimed role hash actually belong to THIS window?
 
-    A well-formed, non-duplicate hash that simply isn't one of the real
-    transactions shown to the model is a hallucination -- the model
-    invented (or misremembered from a similar-looking case) a transaction
-    it was never given. Distinct from _check_malformed_or_duplicate_hash
-    (format/collision only, no window lookup) and from
-    _check_structural_precondition (label-shape rules whose per-label
-    branches may silently no-op on a lookup miss rather than flag it).
+    A well-formed, non-duplicate hash that is not one of the transactions
+    shown to the model is a hallucination. Distinct from
+    _check_malformed_or_duplicate_hash (format/collision only, no window
+    lookup) and from _check_structural_precondition (label-shape rules whose
+    per-label branches may silently no-op on a lookup miss rather than flag it).
 
-    Closes the gap named in this module's v1.2 changelog: "~5 fully-
-    hallucinated-but-well-formed-hash cases need a referential integrity
-    check against the window's real transaction list... NOT yet
-    implemented; needs the window's known tx-hash list threaded into
-    assess_confidence" -- window has been threaded through since v1.2,
-    this was just never wired up.
-
-    Also checks tx_roles keys are valid 1-indexed positions within the
+    Also checks that tx_roles keys are valid 1-indexed positions within the
     window (tx_roles is index-keyed, not hash-keyed -- see
-    target_format.build_tx_roles) -- an out-of-range index is the
-    index-space equivalent of a hallucinated hash.
-    """
+    target_format.build_tx_roles): an out-of-range index is the index-space
+    equivalent of a hallucinated hash."""
     if not isinstance(parsed, dict) or not isinstance(window, dict):
         return False, None
 
@@ -546,25 +466,22 @@ def _suppression_attacker_txs(window: dict) -> list:
     return []
 
 
-# 2026-09-30 (feedback loop cycle 2, manual audit of live passers): the original
-# "high_gas_consumption := ALL gasUsed > 21000" is satisfied by ANY contract call,
-# so 2 ordinary 37k-gas mint calls (or 5 x 80k failed token transfers) passed the
-# evidence pack. Validated on real ground truth (raft_splits_v19 train+val+test,
-# 1355 label-2 windows): every attacker tx of a real Suppression cluster burns
-# >= 100k gas in all but 7 windows (0.5%). Suppression is block-space crowding-out,
-# so gas MAGNITUDE is part of the definition, not just "above a plain transfer".
+# gasUsed > 21000 alone is satisfied by ANY contract call, so ordinary mint calls
+# or failed token transfers would pass the evidence pack. Suppression crowds out
+# block space, so gas MAGNITUDE is part of the definition: in the labelled label-2
+# windows (1,355) every attacker tx of a cluster burns >= 100k gas in all but 7.
 MIN_L2_ATTACKER_TX_GAS_USED = 100_000
 
 
 def score_label2_heuristics(attacker_txs: list) -> dict:
-    """Exact port of unified_heuristic_checker.analyze_label_2 overlay cells
+    """Label-2 heuristics (as in the heuristic checker of the dataset stage)
     used by the evidence pack (not temporal_persistence / contract_clustering).
 
-    Predicates (verbatim):
+    Predicates:
       transaction_cluster_2plus := len(attacker_txs) > 1
       high_gas_consumption     := ALL gasUsed > 21000
       high_gas_efficiency      := ALL (gasUsed/gas) > 0.99  (gas=limit)
-      assert_failure           := ANY status == 0
+      assert_failure           := ANY status == 0 ; meaningful_gas_magnitude := ALL gasUsed >= MIN_L2_ATTACKER_TX_GAS_USED
     """
     if not attacker_txs:
         return {
@@ -606,13 +523,12 @@ def score_label2_heuristics(attacker_txs: list) -> dict:
 def window_has_suppression_evidence_pack(window: dict) -> bool:
     """Label-2 evidence pack required to keep a Suppression verdict on fast lane.
 
-    Require (mirroring analyze_label_2 cells the brief locked):
+    Require:
       transaction_cluster_2plus
       AND high_gas_efficiency
-      AND (assert_failure OR high_gas_consumption)
+      AND meaningful_gas_magnitude AND (assert_failure OR high_gas_consumption)
 
-    Failure => structural_precondition_violation (escalate, do not pin).
-    """
+    Failure => structural_precondition_violation (escalate, do not pin)."""
     heur = score_label2_heuristics(_suppression_attacker_txs(window))
     return bool(
         heur["transaction_cluster_2plus"]
@@ -646,34 +562,24 @@ def _tx_outer_selector(tx: dict) -> Optional[str]:
 
 
 def window_has_label7_eligible_outer_selector(window: dict) -> bool:
-    """PARTIAL/NEGATIVE Label-7 eligibility — not a Label-7 evidence pack.
+    """Partial Label-7 eligibility — not a Label-7 evidence pack.
 
     True iff at least one window transaction carries a real Aave/Compound
     liquidation EVENT log (``is_known_liquidation_event``, set by
     event_anchored_window.py -- see _tx_has_known_liquidation_event_log),
-    OR its OUTER call selector is directly in
-    KNOWN_LIQUIDATION_CALL_SELECTORS.
+    OR its OUTER call selector is directly in KNOWN_LIQUIDATION_CALL_SELECTORS.
 
-    FIXED 2026-09-28: this used to check ONLY the outer selector. RPC-
-    validated against real ground truth (60 real L6/L7 attacker txs
-    fetched live): the outer-selector-only version matched only 0.2% of
-    3418 real ground-truth L6+L7 windows (real liquidation bots dispatch
-    through opaque/gas-optimized proxy contracts, not by calling
-    liquidationCall/liquidateBorrow directly) while the event-log check
-    matched 60/60. The selector check is kept as an OR-fallback (never
-    removes a case that used to pass) for windows a builder path hasn't
-    tagged with the event flag. See memory feedback-loop-design.md for
-    the full validation. Opaque selectors AND no real liquidation event
-    log both present -> still fails, as before.
+    The event log is the main signal: liquidation bots dispatch through opaque
+    proxy contracts, so the outer selector matches only 0.2% of the 3,418
+    labelled L6/L7 windows, while the log was present in 60 of 60 attacker
+    transactions checked over RPC. The selector is a fallback for windows whose
+    builder does not set the event flag.
 
-    This only closes an INELIGIBLE fast-lane path for predicted label 7.
-    It does NOT validate Atomic Sandwich (needs miner receipt heuristics
-    H1 swap + H2 liq). Explicitly does NOT use any to-address allowlist
-    or denylist — bot-concentration findings stay empirical/paper-only.
+    It does NOT validate the swap-funded back-run (needs receipt heuristics
+    H1 swap + H2 liquidation) and uses no to-address allowlist or denylist.
 
     EXISTENTIAL (window-level). Publish bar uses
-    claimed_attacker_has_label7_eligible_outer_selector instead.
-    """
+    claimed_attacker_has_label7_eligible_outer_selector instead."""
     txs = window.get("transactions") if isinstance(window, dict) else None
     if not isinstance(txs, list) or not txs:
         return False
@@ -817,9 +723,8 @@ def diagnose_claimed_insertion_swap_evidence(
     ):
         detail["fail_reasons"].append("order_not_A_before_V_before_P")
 
-    # 2026-09-30 (cycle 3 manual audit): on 2000/2000 real ground-truth Label-1
-    # windows (raft_splits_v19 train+val+test) attacker, victim and profit tx are all
-    # in the SAME block, and attacker gasPrice is STRICTLY above the victim's. A trio
+    # In all 2,000 labelled label-1 windows the attacker, victim and profit tx are in
+    # the SAME block and the attacker's gasPrice is STRICTLY above the victim's. A trio
     # spread over several blocks, or with equal gas prices, is unrelated swaps.
     if not (a.get("blockNumber") == v.get("blockNumber") == p.get("blockNumber")):
         detail["fail_reasons"].append("attacker_victim_profit_not_same_block")
@@ -1017,11 +922,9 @@ def claimed_attacker_has_label7_eligible_outer_selector(
 def diagnose_claimed_attacker_label7_selector(
     window: Optional[dict], roles_or_parsed: Optional[dict]
 ) -> dict:
-    """FIXED 2026-09-28: accepts a real liquidation EVENT log
-    (``is_known_liquidation_event``) as well as a direct outer-selector
-    match -- see window_has_label7_eligible_outer_selector's docstring for
-    the RPC-validated reason (selector-only matched 0.2% of real ground
-    truth; event-log matched 100%). Selector check kept as an OR-fallback."""
+    """Accepts a real liquidation EVENT log (``is_known_liquidation_event``) as
+    well as a direct outer-selector match -- see
+    window_has_label7_eligible_outer_selector for the reason."""
     roles = _roles_blob(roles_or_parsed)
     claimed_h = roles.get("attacker_tx")
     atk = _tx_by_hash(window, claimed_h)
@@ -1106,7 +1009,7 @@ def _check_structural_precondition(parsed, window: Optional[dict]):
             f"window has n_tx={n_tx} < min={min_tx} ({detail})."
         )
 
-    # Label 2: full evidence pack (extends the old cluster-only check).
+    # Label 2: full evidence pack.
     if label_i == 2:
         heur = score_label2_heuristics(_suppression_attacker_txs(window))
         if not (
@@ -1224,29 +1127,20 @@ def assess_confidence(
 
 
 # ---------------------------------------------------------------------------
-# STAGED (2026-09-28), NOT WIRED -- feedback-loop design item, see memory
-# feedback-loop-design.md. Labels 0/5/6 had no structural or referential
-# check at all (_check_structural_precondition and
-# apply_attack_evidence_publish_bar only cover 1/2/3/4/7). These three
-# pairs follow the EXACT same existential/referential shape as the
-# checks above (window_has_* = does the window itself show the pattern;
-# diagnose_claimed_*/claimed_* = do the model's claimed role txs actually
-# point at it). Deliberately NOT called from _check_structural_precondition
-# or apply_attack_evidence_publish_bar yet -- do that only after the diverge
-# log shows these agree with real live/replay data, same rollout discipline
-# the original publish bar used.
+# Evidence checks for labels 0, 5 and 6. Same shape as the checks above:
+# window_has_* = does the window itself show the pattern;
+# diagnose_claimed_*/claimed_* = do the model's claimed role txs point at it.
+# They are used by agent/lesson_store.py; _check_structural_precondition and
+# apply_attack_evidence_publish_bar cover labels 1/2/3/4/7 only.
 #
-# Selector/address constants below are hand-copied from window_supplements.py
-# (which itself imports confidence_gate -- importing it here would be
-# circular) and content_router.py, same provenance-comment convention
-# already used above for KNOWN_LIQUIDATION_CALL_SELECTORS. Keep in sync by
-# hand if those source files change.
+# The selector/address constants below are copies of those in
+# window_supplements.py (which imports this module, so importing it here would be
+# circular) and rag/router.py. Keep them in sync by hand.
 # ---------------------------------------------------------------------------
 
-# Mint-shaped selectors. Provenance: 9- llm model training/content_router.py
-# MINT_SELECTOR_HINTS (approximate on purpose -- selector-based, not a
-# curated contract allowlist, since live mint contracts aren't enumerable
-# in advance).
+# Mint-shaped selectors, subset of MINT_SELECTOR_HINTS in rag/router.py
+# (approximate on purpose -- selector-based, not a curated contract allowlist,
+# since live mint contracts aren't enumerable in advance).
 MINT_SELECTOR_HINTS = frozenset({
     "0x40c10f19", "0xa0712d68", "0x1249c58b",
     "0x6a627842", "0xefef39a1", "0xab834bab",
@@ -1404,9 +1298,8 @@ def diagnose_claimed_displacement_evidence(
     if not _gas_price_higher_or_equal(a, v):
         detail["fail_reasons"].append("attacker_gas_not_gte_victim_gas")
     else:
-        # 2026-09-30 (cycle 3 manual audit): on 2000/2000 real ground-truth Label-0
-        # windows (raft_splits_v19 train+val+test) the attacker's gasPrice is
-        # STRICTLY greater than the victim's -- equal price is not a displacement.
+        # In all 2,000 labelled label-0 windows the attacker's gasPrice is STRICTLY
+        # greater than the victim's -- equal price is not a displacement.
         if _num_field(a.get("gasPrice")) <= _num_field(v.get("gasPrice")):
             detail["fail_reasons"].append("attacker_gas_not_strictly_gt_victim_gas")
     # Same 2000/2000: the real attacker tx always carries calldata (never a plain
@@ -1548,7 +1441,7 @@ def window_has_oracle_liquidation_evidence(window: Optional[dict]) -> bool:
     after it. Coarser than the mining-time checker (no self-liquidation /
     asset-match check -- those need precomputed detector fields or
     calldata decoding beyond this, out of scope for a live structural
-    check; see memory feedback-loop-design.md)."""
+    check)."""
     if not isinstance(window, dict):
         return False
     txs = [t for t in (window.get("transactions") or []) if isinstance(t, dict)]
@@ -1564,32 +1457,13 @@ def _tx_has_known_liquidation_event_log(tx: dict) -> bool:
     """True if this tx carries a real Aave V1/V2 LiquidationCall or
     Compound LiquidateBorrow EVENT log.
 
-    2026-09-28, RPC-validated (60/60 real ground-truth L6/L7 attacker txs,
-    30 each, all carry this log): checking the tx's own OUTER CALL
-    SELECTOR against KNOWN_LIQUIDATION_CALL_SELECTORS is nearly useless in
-    practice -- scanning the full labeled L6/L7 training set (3418
-    windows), the real attacker tx's outer selector matched that allowlist
-    in only 6 cases (0.2%). Real liquidation bots dispatch through their
-    own opaque/gas-optimized proxy contracts, not by calling
-    liquidationCall/liquidateBorrow directly -- the outer selector is
-    essentially never the protocol's own ABI selector. The EVENT the
-    lending pool itself emits survives that wrapping regardless of how the
-    caller dispatched into it, the same principle as the oracle-log check
-    above. This is the SAME set event_anchored_window.py's LIQ_TOPICS
-    already uses to find liquidation txs when building windows; the flag
-    read here (``is_known_liquidation_event``) is that same computation,
-    just exposed onto the tx dict (2026-09-28, from receipts already
-    fetched, zero extra RPC).
-
-    NOTE: KNOWN_LIQUIDATION_CALL_SELECTORS is still used by the
-    ALREADY-LIVE Label-7 checks below (window_has_label7_eligible_outer_
-    selector / claimed_attacker_has_label7_eligible_outer_selector /
-    apply_attack_evidence_publish_bar's label-7 branch in verdict_rules.py)
-    -- this finding suggests that production check likely has the same
-    near-zero real coverage. NOT changed here without the user's
-    go-ahead, since that path is live today; flagged in memory
-    feedback-loop-design.md.
-    """
+    Liquidation bots dispatch through their own proxy contracts, so the outer
+    call selector is almost never the protocol's own (6 of 3,418 labelled L6/L7
+    windows). The event emitted by the lending pool does not depend on how the
+    caller dispatched into it (present in 60 of 60 labelled L6/L7 attacker
+    transactions checked over RPC). Same event set as LIQ_TOPICS in
+    event_anchored_window.py, which sets the ``is_known_liquidation_event``
+    flag read here from receipts it already fetches."""
     return bool(tx.get("is_known_liquidation_event"))
 
 
@@ -1597,14 +1471,11 @@ def _tx_has_oracle_answer_updated_log(tx: dict) -> bool:
     """True if this tx carries a real Chainlink AnswerUpdated event.
 
     Window tx dicts do NOT carry raw receipt logs (chain_tool only keeps
-    token_transfers derived from them) -- re-fetching receipts here would
-    add a live RPC call inside what is meant to be a cheap structural
-    check. Instead this reads the ``is_oracle_answer_updated`` flag that
-    event_anchored_window.py's ``_mk_tx`` now attaches (2026-09-28, from
-    receipts it already fetches -- zero extra RPC). Windows built by a
-    path that doesn't set this flag are treated as False (unknown treated
-    as absent, a known limitation -- see memory feedback-loop-design.md).
-    """
+    token_transfers derived from them), and re-fetching receipts would add an
+    RPC call to a structural check. Instead this reads the
+    ``is_oracle_answer_updated`` flag that event_anchored_window.py's
+    ``_mk_tx`` attaches from receipts it already fetches. Windows built by a
+    path that doesn't set this flag are treated as False (known limitation)."""
     return bool(tx.get("is_oracle_answer_updated"))
 
 

@@ -1,14 +1,14 @@
-"""L4 extra evidence (23 Oct 2026), existing data only.
+"""L4 evidence against the rules of Bose et al., existing data only.
 
-1. Bose check order in bose_agreement.py and the count of L4 cases that pass BOTH ordering conditions
+1. Bose check order in compare_bose.py and the count of L4 cases that pass BOTH ordering conditions
    (R2a same block, R2c attacker gas strictly higher), independent of order, with how many of them are caught.
 2. Cross-block cases that also have equal gas prices.
 3. The 66 manually verified L4 cases (4- manual verification/manual_verification_sample - VERIFIED_v2.xlsx, sheet
    'NFT Buy Displacement', column 'Revised verdict (second review)'), split into strict / cross-block only /
    same-block equal gas only / both. Block and gas price are read from the case file (attacks_confirmed.json, matched
    by attacker + victim hash) and cross-checked against the sheet's own block / gas columns.
-Runs with a Python that has openpyxl (thesis_env does not): the system Python 3.14.
-usage: l4_bose_order_and_sample.py -> ../outputs/l4_bose_order_and_sample.json
+Needs openpyxl.
+usage: compare_bose_sample.py -> l4_bose_order_and_sample.json
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

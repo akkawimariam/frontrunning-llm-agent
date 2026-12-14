@@ -1,5 +1,5 @@
 """
-build_entry_windows.py — Restructure each labeled entry into a single
+Restructure each labeled entry into a single
 chronologically-ordered transaction stream with per-transaction role
 tags (attacker / victim / profit / oracle / normal).
 
@@ -28,15 +28,15 @@ For every entry:
      ordered `transactions` list, each carrying its `role`.
 
 Usage:
-    python preprocess.py --input /path/to/unified_dataset_all_8_labels.json \
+    python entry_windows.py --input /path/to/unified_dataset_all_8_labels.json \
                          --output /path/to/entry_windows.json \
                          --stats-output /path/to/entry_windows_stats.json
 
-Optional remediation for known Label-0 profit contamination (30 rows in
-the Aug 2026 unified corpus that carry Insertion-shaped profits_details
-while labeled Displacement). Without --drop-label0-profit-anomalies the
-hard-fail rule below will stop the build on those rows:
-    python preprocess.py ... --drop-label0-profit-anomalies \
+Optional remediation for Label-0 entries with profit fields (30 rows of the
+unified corpus carry Insertion-shaped profits_details while labeled
+Displacement). Without --drop-label0-profit-anomalies the rule above stops
+the build on those rows:
+    python entry_windows.py ... --drop-label0-profit-anomalies \
         --anomaly-audit-output label0_profit_anomaly_drops.json
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -60,7 +60,7 @@ DICT_ROLE_DETAIL_FIELDS = [
 
 
 class ProfitIngestError(ValueError):
-    """Raised when profits_details / profitTx violate the locked schema."""
+    """Raised when profits_details / profitTx violate the schema."""
 
 
 def sort_key(tx):
@@ -88,16 +88,15 @@ def _profits_details_nonempty(pd):
 def collect_profit_transaction(entry):
     """Label-1-only profit ingest with hard shape checks.
 
-    Locked schema (evaluate_model.LABEL_ALLOWED_ROLES):
+    Schema (evaluate_model.LABEL_ALLOWED_ROLES):
       - Label 1: profit_tx allowed; profits_details must be a list of
         exactly length 1 whose sole element is a dict with hash.
       - Any other label: profit_tx must stay null; non-empty
-        profits_details or a set profitTx is a hard error (do not
-        silently skip — that is how this bug stayed invisible).
+        profits_details or a set profitTx is a hard error (never
+        skipped silently).
 
     Returns:
-      (tx_dict, "profit") or None if label != 1 and no profit fields.
-    """
+        (tx_dict, "profit") or None if label != 1 and no profit fields."""
     label = entry.get("label")
     pd = entry.get("profits_details")
     profit_tx_field = entry.get("profitTx")

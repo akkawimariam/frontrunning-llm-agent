@@ -1,27 +1,21 @@
 #!/usr/bin/env python3
 """
-Full, proper fix for the L0 train/test bug (two confirmed issues, fixed together):
+Natural window sizes and a stratified split for L0.
 
-1. Size: train-L0 was uniformly padded to 9 transactions; honest windows vary
-   2-9. Fixed by resizing every L0 window (regardless of split) to a natural
-   size drawn from the known-honest reference distribution, keeping the
-   temporally-closest real bystanders (same approach validated in v8).
+1. Size: every L0 window (regardless of split) is resized to a natural size
+   (2-9 transactions) drawn from the reference size distribution, keeping the
+   temporally-closest real bystanders.
 
-2. Split stratification (the dominant bug): the original train/val/test split
-   was never stratified by victim-tx revert status. True rate (verified
-   against the original 3,039-entry Torres-derived source): 86.9% revert.
-   Old split: train 99.6%, val ~93%, test 4.7% -- wildly skewed, in opposite
-   directions. Combined pool already matches truth (nothing was lost), so
-   this is fixed by re-splitting on revert status, not by mining new data.
+2. Split stratification: the chronological split leaves the victim-tx revert
+   status very uneven for L0 (reverted: train 99.6%, val ~93%, test 4.7%;
+   86.9% in the 3,039-entry source). L0 is therefore re-split, stratified by
+   revert status.
 
-Pipeline: pool all 2,000 L0 windows from v7 train+val+test -> resize all of
-them to natural size -> re-split stratified by revert status into the SAME
-target sizes as before (1401/299/300) so nothing else about the setup
-changes -> other 8 labels + benign copied through unchanged (already
-confirmed train/test-consistent).
+Pipeline: pool all 2,000 L0 windows from train+val+test -> resize -> re-split
+stratified by revert status into the SAME sizes (1401/299/300) -> other labels
++ benign copied through unchanged.
 
-Out: final_merged_splits_v9/
-"""
+Out: final_merged_splits_v9/"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -72,8 +66,7 @@ def main():
     val = json.load(open(sd / "val_final_merged.json", encoding="utf-8"))
     test = json.load(open(sd / "test_final_merged.json", encoding="utf-8"))
 
-    # non-L0 windows: unchanged, keep their original split (already verified
-    # train/test-consistent for every other label)
+    # non-L0 windows: copied with their split
     other_train = [w for w in train if str(w.get("label")) != "0"]
     other_val = [w for w in val if str(w.get("label")) != "0"]
     other_test = [w for w in test if str(w.get("label")) != "0"]
@@ -86,8 +79,8 @@ def main():
           f"val={sum(1 for w in val if str(w.get('label'))=='0')}, "
           f"test={sum(1 for w in test if str(w.get('label'))=='0')})")
 
-    # ---- fix 1: resize everyone to a natural size, drawn from the known-honest
-    # reference distribution (old test-L0's real tx-count shape) ----
+    # ---- step 1: resize every window to a natural size, drawn from the reference
+    # distribution ----
     old_test_l0 = [w for w in test if str(w.get("label")) == "0"]
     size_counts = Counter(len(w.get("transactions") or []) for w in old_test_l0)
     sizes, weights = zip(*sorted(size_counts.items()))
@@ -102,7 +95,7 @@ def main():
     print(f"tx-count BEFORE resize: {dict(sorted(before.items()))}")
     print(f"tx-count AFTER resize:  {dict(sorted(after.items()))}")
 
-    # ---- fix 2: re-split stratified by victim-revert status, same target sizes ----
+    # ---- step 2: re-split stratified by victim-revert status, same target sizes ----
     reverted = [w for w in resized_pool if victim_reverted(w)]
     succeeded = [w for w in resized_pool if not victim_reverted(w)]
     print(f"revert status in pool: {len(reverted)} reverted ({len(reverted)/len(resized_pool):.1%}), "

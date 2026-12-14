@@ -1,4 +1,4 @@
-"""Step 1 of the second review (21 Oct 2026): the ArtBlocks supply check of check_uncertain.py applied to the L3 sample
+"""Second review: the ArtBlocks supply check of check_uncertain.py applied to the L3 sample
 rows originally marked Confirmed. Read-only. -> confirmed_l3_supply.json"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

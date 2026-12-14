@@ -1,31 +1,19 @@
-"""
-trace_logger.py -- reusable background diagnostic logging, built specifically
-so a future "why did this run suddenly get slower" question (like the
-10.87s -> 13.7s -> 15.0s mystery earlier this session, which took a dedicated
-multi-step investigation to trace to GPU thermal/power throttling) can be
-answered in seconds by reading a log instead of re-deriving it from scratch.
+"""Background logging of the machine state during long runs.
 
-Two pieces:
-  - system_snapshot(): one-shot capture of machine state at run start
-    (uptime, free RAM, GPU power-limit config, live python/GPU processes) --
-    appended to a persistent JSONL history file so state can be compared
-    ACROSS runs and sessions, not just within one.
-  - TraceSampler: a background thread, like the session's GpuSampler, but it
-    writes every raw sample (timestamped, tagged with a user-supplied phase
-    label) to a persistent JSONL file AS IT GOES, instead of only returning
-    an end-of-run summary -- so the full timeline survives even if the
-    process crashes or is killed mid-run, and can be plotted/diffed later.
+  - system_snapshot(): one-shot capture of the machine state at run start (uptime, free RAM, GPU power-limit config, live
+    python/GPU processes), appended to a persistent JSONL history file so state can be compared ACROSS runs.
+  - TraceSampler: a background thread that writes every raw sample (timestamped, tagged with a phase label) to a persistent
+    JSONL file AS IT GOES, so the full timeline survives even if the process is killed mid-run.
 
 Usage:
     from trace_logger import system_snapshot, TraceSampler
-    system_snapshot(tag="dual_compression_validate_large")
-    ts = TraceSampler(run_tag="dual_compression_validate_large")
-    ts.start(phase="condition_A_baseline")
+    system_snapshot(tag="my_run")
+    ts = TraceSampler(run_tag="my_run")
+    ts.start(phase="baseline")
     ...
-    ts.set_phase("condition_C_input_compressed")
+    ts.set_phase("variant")
     ...
-    summary = ts.stop()   # also returns aggregate stats, same shape as GpuSampler
-"""
+    summary = ts.stop()   # also returns aggregate statistics"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -178,7 +166,7 @@ class TraceSampler:
 
 
 if __name__ == "__main__":
-    # smoke test
+    # quick check
     system_snapshot(tag="smoke_test")
     ts = TraceSampler(run_tag="smoke_test")
     ts.start(phase="idle_check")

@@ -1,6 +1,6 @@
 """
-Script 2 — Liquidation Block Fetcher (FINAL)
-=============================================
+Script 2 — Liquidation Block Fetcher
+====================================
 Reads candidate_blocks.json from Script 1.
 Fetches full block data + receipts via RPC.
 Saves one JSON file per block for Script 3 (zero API calls in S3).
@@ -13,33 +13,27 @@ TWO PHASES:
              (attacker fires 1-5 blocks before the victim's liquidation lands).
 
 PRE-EXISTING BLOCK DETECTION:
-  On startup, the script scans OLD_BLOCKS_DIR (your renamed old output folder)
-  and the current BLOCKS_DIR for any block files already on disk. These are
-  registered into the checkpoint so they are never re-fetched. Files found in
-  OLD_BLOCKS_DIR are symlinked (or copied on Windows) into BLOCKS_DIR so Script 3
+  On startup, the script scans OLD_BLOCKS_DIR (optional second folder) and BLOCKS_DIR
+  for block files already on disk. These are registered into the checkpoint so they are
+  never re-fetched. Files found in OLD_BLOCKS_DIR are copied into BLOCKS_DIR so Script 3
   has a single unified directory to read from.
 
 ═══════════════════════════════════════════════════════════════════════
-SELECTOR VERIFICATION (independently computed via keccak256)
+SELECTORS (keccak256 of the function signatures)
 ═══════════════════════════════════════════════════════════════════════
 
   Aave V1 liquidationCall  : 0x00a718a9
     sig: liquidationCall(address,address,address,uint256,bool)
-    NOTE: The old script listed 0xa415bcad for V1 — this was WRONG.
     Both V1 and V2 use the same function signature and the same selector.
-    This bug had zero impact because MIN_LIQ_TXS was 0 (pre-filter disabled).
-    The selector is now CORRECTED and documented.
 
   Aave V2 liquidationCall  : 0x00a718a9  (same as V1 — identical signature)
 
   Compound liquidateBorrow : 0xf5e3c462
     sig: liquidateBorrow(address,uint256,address)
-    NOTE: The old script also listed 0x4b8a3529 — no matching standard
-    Compound function signature produces this hash. Removed.
 
   CEther liquidateBorrow   : 0xaae40a2a
     sig: liquidateBorrow(address,address)  [ETH market — different signature]
-    ADDED: the cETH market uses a different function signature. Included.
+    The cETH market uses a different function signature.
 
   Aave V1 flashLoan        : 0x5cffe9de  (informational — for liq_tx_count stats)
   Aave V2 flashLoan        : 0xab9c4b5d  (informational — for liq_tx_count stats)
@@ -57,7 +51,7 @@ BLOCK FILE FORMAT (blocks/block_{N}.json)
   {
     "block_number"  : int,
     "protocols"     : ["Aave_V1", "Aave_V2", "Compound_V2"],  ← from S1
-    "windows"       : ["MAY_2021", "LUNA_PEAK"],               ← from S1 (NEW)
+    "windows"       : ["MAY_2021", "LUNA_PEAK"],               ← from S1
     "timestamp"     : int,
     "base_fee_per_gas": str | null,  ← block header baseFeePerGas (null pre-London)
     "tx_count"      : int,
@@ -107,7 +101,7 @@ CHECKPOINT_FILE = os.path.join(OUTPUT_DIR, "checkpoint.json")
 STATS_FILE      = os.path.join(OUTPUT_DIR, "s2_stats.json")
 LOG_FILE        = os.path.join(OUTPUT_DIR, "s2_fetcher.log")
 
-# Old blocks from previous run — scanned on startup to avoid re-fetching
+# Optional folder with blocks of another run — scanned on startup to avoid re-fetching
 # Set to None to skip the pre-existing block scan
 OLD_BLOCKS_DIR  = str(__import__('paths').MINING / 'liquidation' / "old_s2_blocks_output" / "blocks")
 # Rate limiting
@@ -130,7 +124,7 @@ BLOCK_RANGE_MAX = 15_537_394   # Ethereum Merge
 
 # ─────────────────────────────────────────────────────────────
 # PROTOCOL CONTRACTS & SELECTORS
-# All selectors independently verified via keccak256 computation.
+# Selectors = first 4 bytes of the keccak256 of the function signatures.
 # ─────────────────────────────────────────────────────────────
 
 AAVE_V1_ADDRESS = "0x398ec7346dcd622edc5ae82352f02be94c62d119"
@@ -158,7 +152,6 @@ ALL_PROTOCOL_CONTRACTS = {AAVE_V1_ADDRESS, AAVE_V2_ADDRESS} | COMPOUND_CTOKENS
 # Function selectors — 4 bytes (8 hex chars), no 0x prefix
 # keccak256("liquidationCall(address,address,address,uint256,bool)")[0:4]
 AAVE_LIQUIDATION_SELECTOR   = "00a718a9"  # Both V1 and V2 — same signature
-# Old script listed "a415bcad" for V1 — WRONG, no valid signature matches that hash
 
 # keccak256("liquidateBorrow(address,uint256,address)")[0:4]
 COMPOUND_LIQUIDATE_SELECTOR = "f5e3c462"  # Standard cERC20 markets
@@ -364,7 +357,7 @@ def scan_existing_blocks(checkpoint: "Checkpoint") -> Tuple[int, int]:
     old_found     = 0
     current_found = 0
 
-    # Scan old folder first — copy files into new BLOCKS_DIR
+    # Scan OLD_BLOCKS_DIR first — copy files into BLOCKS_DIR
     if OLD_BLOCKS_DIR and os.path.isdir(OLD_BLOCKS_DIR):
         log.info(f"[Pre-scan] Scanning old blocks dir: {OLD_BLOCKS_DIR}")
         for fname in os.listdir(OLD_BLOCKS_DIR):
@@ -379,7 +372,7 @@ def scan_existing_blocks(checkpoint: "Checkpoint") -> Tuple[int, int]:
             new_path = _block_path(bn)
 
             if not os.path.exists(new_path):
-                # Copy into new BLOCKS_DIR so Script 3 finds everything in one place
+                # Copy into BLOCKS_DIR so Script 3 finds everything in one place
                 try:
                     shutil.copy2(old_path, new_path)
                 except Exception as e:
@@ -391,7 +384,7 @@ def scan_existing_blocks(checkpoint: "Checkpoint") -> Tuple[int, int]:
 
         log.info(f"[Pre-scan] Found {old_found:,} blocks in old directory — copied/registered")
 
-    # Scan current BLOCKS_DIR (handles partial runs of the new script)
+    # Scan BLOCKS_DIR (handles partial runs)
     if os.path.isdir(BLOCKS_DIR):
         for fname in os.listdir(BLOCKS_DIR):
             if not (fname.startswith("block_") and fname.endswith(".json")):
@@ -552,7 +545,7 @@ def fetch_block(
     record: Dict[str, Any] = {
         "block_number": block_number,
         "protocols":    protocols or [],   # from S1 candidate metadata
-        "windows":      windows   or [],   # from S1 candidate metadata (NEW)
+        "windows":      windows   or [],   # from S1 candidate metadata
         "timestamp":    _hex_to_int(block.get("timestamp", 0)),
         "base_fee_per_gas": block.get("baseFeePerGas"),
         "tx_count":     len(txs),
@@ -771,7 +764,6 @@ def fetch_adjacent_blocks(
     """
     For each saved candidate block, fetch the ±ADJACENT_WINDOW surrounding blocks.
 
-    This is the critical fix vs the old script (which fetched 0 adjacent blocks).
     It allows Script 3 to detect cross-block displacement attacks where:
       - Attacker fires N-1 to N-5 blocks before the victim's liquidation
       - Both transactions target the same borrower address
@@ -903,7 +895,7 @@ def run():
     # ── Load Script 1 candidates ──────────────────────────────
     if not os.path.exists(CANDIDATES_FILE):
         log.error(f"Candidates file not found: {CANDIDATES_FILE}")
-        log.error("Run s1_liquidation_event_collector.py first.")
+        log.error("Run liq_collect_events.py first.")
         sys.exit(1)
 
     with open(CANDIDATES_FILE, encoding="utf-8") as f:
@@ -918,7 +910,7 @@ def run():
     if "windows" not in sample:
         log.warning(
             "candidate_blocks.json is missing 'windows' field. "
-            "This means Script 1 was run with the old version. "
+            "The file was not written by the current liq_collect_events.py. "
             "Re-run Script 1 to add window metadata, or continue "
             "with empty windows (Script 3 will still work)."
         )
@@ -1004,7 +996,7 @@ def run():
     log.info(f"  Total block files on disk        : {len(all_files):,}")
     log.info(f"  Runtime                          : {h}h {m}m {s}s")
     log.info(f"  Output directory                 : {BLOCKS_DIR}")
-    log.info(f"  Next step: run s3_liquidation_detector.py")
+    log.info(f"  Next step: run liq_health_factors.py, then the detectors")
     log.info("=" * 70)
 
 

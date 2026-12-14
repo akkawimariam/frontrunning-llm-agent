@@ -3,7 +3,7 @@ token_centric_window.py
 =======================
 L0/L1: index tip±lookback Transfer logs, group by token, agent classifies.
 
-Pipeline (v3):
+Pipeline:
   1. One eth_getLogs(Transfer) over tip±lookback (any token) — no receipt sweep.
   2. Group tx hashes by token address.
   3. Emit windows for tokens that are usable seeds:
@@ -13,8 +13,8 @@ Pipeline (v3):
   4. Prefer rarer tokens first (ascending touch count).
   5. Pack ≤ MAX_WINDOW_TX around tip touchers; batch-enrich once (parallel).
 
-Root-cause fix vs v2: do NOT derive seeds from top-5 interesting-tx frequency
-(that dropped the attack's rare pair token). Log index sees every Transfer.
+Seeds are NOT derived from the top-5 interesting-tx frequency, which could drop
+the attack's rare pair token; the log index sees every Transfer.
 """
 
 from __future__ import annotations

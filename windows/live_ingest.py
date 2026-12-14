@@ -1,43 +1,21 @@
 """
 live_ingest.py
 ==============
-Phase 4, Stage 1: builds classify_tool-ready windows from LIVE Ethereum
-blocks, per the architecture doc's Stage 1 design (never implemented
-until now -- Phases 1-3 all worked from pre-built, labeled windows).
+Builds classify_tool-ready windows from LIVE Ethereum blocks.
 
-DESIGN (per architecture_plan.docx + later chat refinement):
   1. Pull recent blocks CHEAPLY first (full_transactions=False -- lean
      bodies from eth_getBlock: hash/from/to/input/gas/gasPrice/nonce/
      value/index, 1 RPC per block, no per-tx receipt enrichment).
   2. Filter to "interesting" transactions using SELECTOR/PATTERN
-     matching (Option B from the architecture discussion), not a fixed
-     contract-address allowlist (Option C) -- catches new/unlisted
-     contracts doing NFT/DEX/liquidation-shaped things, at the cost of
-     the model never seeing anything outside its 8 trained labels
-     regardless (a known, accepted limitation, not new here).
+     matching, not a fixed contract-address allowlist -- this catches
+     unlisted contracts doing NFT/DEX/liquidation-shaped things.
   3. ONLY enrich survivors (receipt-only when lean bodies exist -- 1 RPC
      each for eth_getTransactionReceipt; falls back to
-     fetch_transaction_by_hash -- 2 RPCs -- if body incomplete). This is
-     the expensive step chain_tool.py's own docstring flagged as a
-     real throughput risk if applied to every transaction in a block
-     un-filtered (100-300+ txs/block on a busy block).
+     fetch_transaction_by_hash -- 2 RPCs -- if body incomplete). Enriching
+     every transaction of a block (100-300+) would be too slow.
   4. Assemble a window dict shaped for classify_tool.classify_window():
      a "transactions" list, NO "label" key (live data has no ground
-     truth -- this is the field classify_tool's live_mode=True path was
-     built for, and until now, never actually exercised end-to-end).
-
-FALLBACK NOTED, NOT IMPLEMENTED HERE: if selector-based filtering proves
-too expensive/noisy at real throughput, Option C (fixed contract-address
-allowlist) remains available as a documented contingency -- see
-architecture_plan.docx Layer 1. This script implements Option B only.
-
-SELECTOR LIST: the specific 4-byte function selectors below are a
-STARTING SET covering common ERC-721/1155 mint/transfer, Seaport-style
-marketplace fulfillment, and common DEX swap functions -- NOT
-exhaustive, and NOT verified against your actual labeled dataset's
-real transaction shapes (that verification is a needed follow-up, not
-done in this script -- see the TODO in build_selector_filter()).
-"""
+     truth; classify_tool runs with live_mode=True)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -50,32 +28,14 @@ import chain_tool
 
 
 # ---------------------------------------------------------------------------
-# Selector-based filter -- Option B from the architecture discussion.
+# Selector-based filter.
 #
-# HISTORY
-# -------
-# 2026-08-19: first rebuild from a 100-window / 140-hash sample
-# (audit_selectors.py). Fixed the original "guessed DEX/NFT" list that
-# matched almost all ordinary traffic (queue depth exploded). That
-# sample-based list was dominated by NFT/oracle/opaque-bot selectors
-# and MISSED common Uniswap/0x outer calls on L0/L1 role hashes.
-#
-# 2026-08-26: full-corpus rebuild (audit_role_selectors.py) over
-# train+val+test non-benign windows (n=13232). Measured attacker
-# coverage under the Aug-19 list: L1=0.7%, L0=17.8%, L5=100% (L5 was
-# already covered by 659dd2b4 — historical-replay L5 misses are NOT a
-# Stage-1 selector gap). Added every missing selector that appears on
-# labeled attacker/victim/profit/oracle roles with frequency backing
-# (count>=30 globally, plus named DEX/aggregator selectors with
-# count>=5 that show up on L0/L1). Deliberately EXCLUDES bare ERC-20
-# management (a9059cbb / 095ea7b3 / 23b872dd) even when rare in roles —
-# those match nearly every block and recreated the Aug queue blow-up.
-#
-# Artifacts: SELECTOR_AUDIT_FULL_CORPUS.txt, selector_audit_full_corpus.json
-#
-# CONFIDENCE NOTE: leading-zero / undecoded bot selectors are kept when
-# they are frequent on real labeled attacker/profit legs. Publish-bar /
-# referential gates still demote empty-token Insertion FPs.
+# The list contains the selectors that appear on labelled attacker / victim /
+# profit / oracle transactions (non-benign windows, n=13,232): count >= 30
+# overall, plus named DEX/aggregator selectors with count >= 5 on L0/L1.
+# Leading-zero / undecoded bot selectors are kept when they are frequent on
+# labelled attacker/profit legs. Bare ERC-20 management calls (a9059cbb /
+# 095ea7b3 / 23b872dd) are deliberately EXCLUDED: they match nearly every block.
 # ---------------------------------------------------------------------------
 
 # 4-byte function selectors (first 4 bytes of keccak256(function signature)),
@@ -173,8 +133,7 @@ KNOWN_SELECTORS = {
     "8b9d7cd3": "role_8b9d7cd3",  # n=30
     "891407c0": "role_891407c0",  # n=30
 
-    # ----- Opaque leading-zero (Aug-19; still frequent on roles) -----
-    # 2026-08-25: briefly demoted 00000000; restored after 0-window pilot.
+    # ----- Opaque leading-zero selectors, frequent on labelled roles -----
     "00000000": "opaque_00000000",  # n=972
     "00000052": "opaque_00000052",  # n=934
     "00000034": "opaque_00000034",  # n=93
@@ -232,7 +191,7 @@ def build_live_window(
     except Exception as e:
         print(
             f"[live_ingest] proximity builder failed ({type(e).__name__}: {e}); "
-            f"falling back to legacy selector bag"
+            f"falling back to selector bag"
         )
         return _build_live_window_legacy_bag(
             block_range_results, rpc_url=rpc_url, max_transactions=max_transactions
@@ -244,7 +203,7 @@ def _build_live_window_legacy_bag(
     rpc_url: Optional[str] = None,
     max_transactions: int = 30,
 ) -> Optional[Dict]:
-    """Legacy: enrich all selector hits in the range (pre-proximity path)."""
+    """Enrich all selector hits in the range (fallback when no proximity window is built)."""
     interesting_raw = []
     for block in block_range_results:
         for tx in block.get("transactions", []):
@@ -316,9 +275,7 @@ def ingest_next_window(rpc_url: Optional[str] = None, lookback_blocks: int = 3) 
 if __name__ == "__main__":
     # Smoke test: python live_ingest.py <rpc_url> [n_cycles]
     # Runs N cycles of ingest_next_window(), printing what it finds each
-    # time -- confirms the filtering + enrichment pipeline works against
-    # your real RPC endpoint before wiring it into the full orchestrator
-    # loop. Each cycle naturally advances to new blocks (chain_tool's
+    # time. Each cycle naturally advances to new blocks (chain_tool's
     # internal lookahead state moves forward).
     if len(sys.argv) not in (2, 3):
         print("Usage: python live_ingest.py <rpc_url> [n_cycles]")

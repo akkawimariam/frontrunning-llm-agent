@@ -1,19 +1,18 @@
-"""ref_live.py (2026-10-05) -- REFERENCE live runner = exactly the feedback-loop live path, per whole BLOCK (tip).
+"""REFERENCE live runner: the live path of the feedback loop, per whole BLOCK (tip), without speed-ups.
 
 Reference path (one window per call, complete answer):
-  windows : latency_sim/build_bench.py comms_free replay of a recording (event_anchored, 4-block span, max 15 tx,
-            ext_back 3, oracle scan 0) + cross-tip content-digest dedup  -> the NEW windows of each tip
+  windows : comms-free replay of a recording (record_blocks.py; event_anchored, 4-block span, max 15 tx, ext_back 3,
+            oracle scan 0) + cross-tip content-digest dedup  -> the NEW windows of each tip
   verdict : model_verdict.real_verdict_fn(adapter, tier 3, max_new_tokens 512,
             lora_merge=True, before_response / worked_example, apply_lessons=False), ONE window per call,
             env CLEAN_LOOP_RULES/EXAMPLES = the retained rule texts
   label   : lesson_store._normalize_label(parsed)  ('parse_fail' when nothing parsed)
   publish : feedback_layer.apply_feedback_layer (L6/L7 log tool -> guard rules)
 
-Speed variants are OPT-IN (--variant) and must reproduce the reference labels exactly (compare_runs.py).
+Speed variants are OPT-IN (--variant) and are compared with the reference labels.
 
 Timing per tip (seconds). INCLUDED in detection latency: build (CPU, comms-free), dedup, verdict (prompt build +
-generate + parse), feedback layer minus receipt RPC. EXCLUDED (reported separately): receipt RPC, report generation.
-"""
+generate + parse), feedback layer minus receipt RPC. EXCLUDED (reported separately): receipt RPC, report generation."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -216,7 +215,7 @@ def main():
                         res = ct.classify_windows_batch([w], **REF_KW)[0]
                 fastflag = f is not None
             if a.variant == "fastgreedy":
-                # OPTION 2 (accuracy re-validated, not certified): fast path greedy label, no margin check
+                # fast path with the greedy label, no margin check (the labels are not certified)
                 f = fv.verdict(w)
                 if f is not None:
                     path = "labelstop"; lab = str(ls._normalize_label(f["label"])); res = {"raw_text": f["text"]}

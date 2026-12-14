@@ -1,29 +1,21 @@
-"""Rebalance L5's attacker/victim block-gap sub-pattern across train/val/test
-(2026-09-22 follow-up, same family as rebalance_l2_pattern_splits.py /
-rebalance_window_size_splits.py).
+"""Rebalance L5's attacker/victim block-gap sub-pattern across train/val/test.
 
-Found: L5 (auction reactive overbid) has 4 structural sub-cases by how many
-blocks separate the attacker's rebid from the victim's original bid --
-gap=0 (same block), gap=1, gap=2, gap=3 (won't appear as anything else; the
-data only contains 0-3). Sanity check showed these 4 buckets are unevenly
-spread across splits, e.g. gap=1: train 32% / val 37% / test 20%; gap=3(>2):
-train 30% / val 20% / test 39%. Small class (442 total) so the swings are
-real, not just percentage noise from a small denominator (raw counts checked
-directly).
+L5 (auction reactive overbid) has 4 structural sub-cases by how many blocks
+separate the attacker's rebid from the victim's original bid (gap 0-3). Before
+this step they are unevenly spread across splits, e.g. gap=1: train 32% /
+val 37% / test 20%; gap=3: train 30% / val 20% / test 39% (442 cases in total).
 
-Fix: identical method to rebalance_window_size_splits.py's general N-bucket
-swap-pair algorithm, restricted to label "5" only. Compute the GLOBAL
-bucket-share (train+val+test combined), then greedily swap a pair of L5
-windows between two splits (one moving each direction) until every split's
-bucket composition is within ~1 window of the global share. Only ever moves
-a window whose grouping_key is a GLOBAL SINGLETON (exists in exactly one
-window in the whole dataset), so no existing cluster is split and no new
-cross-split leakage is created. Total split sizes and every other label's
-per-split count are asserted unchanged.
+Method: the general N-bucket swap-pair algorithm of rebalance_window_size.py,
+restricted to label "5". Compute the GLOBAL bucket-share (train+val+test
+combined), then greedily swap a pair of L5 windows between two splits (one
+moving each direction) until every split's bucket composition is within ~1
+window of the global share. Only ever moves a window whose grouping_key is a
+GLOBAL SINGLETON (exists in exactly one window in the whole dataset), so no
+existing cluster is split and no new cross-split leakage is created. Total
+split sizes and every other label's per-split count are asserted unchanged.
 
 In:  final_merged_splits_v19_trimmed/{train,val,test}_final_merged.json
-Out: final_merged_splits_v20_l5_rebalanced/{train,val,test}_final_merged.json
-"""
+Out: final_merged_splits_v20_l5_rebalanced/{train,val,test}_final_merged.json"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

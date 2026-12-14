@@ -1,49 +1,22 @@
-"""
-chain_tool.py
-=============
-Phase 1 tool wrapper: fetch_next_block / fetch_block_range /
-fetch_transaction_by_hash, via Google Blockchain RPC (web3.py).
+"""Chain access over JSON-RPC (web3.py): fetch_next_block / fetch_block_range / fetch_transaction_by_hash.
 
-This is a LEAN, live-agent-facing wrapper -- NOT a port of the full
-dataset-enrichment pipeline. It exposes only what the agent's toolset
-(architecture Layer 3) actually needs: pull recent blocks for Stage 1
-ingestion / lookahead, and fetch a single transaction by hash on demand.
+Pulls recent blocks for window building and single transactions by hash. Notes on the parsing code:
 
-IMPORTANT: the token_transfers-extraction and hex-normalization logic
-below is copied VERBATIM (not re-derived) from the project's own
-existing, battle-tested RPC enrichment script, because that script
-documents THREE real, previously-shipped, silent-failure bugs that a
-naive reimplementation would very likely reintroduce:
+  1. _hex_to_int() handles HexBytes/bytes via int.from_bytes(), not only str/int; otherwise every ERC-20 `value` would
+     silently be 0.
+  2. Topic hashes are compared without the "0x" prefix and in lower case on BOTH sides, because HexBytes.hex() omits "0x".
+  3. Per-method request multipliers of the provider (e.g. debug_trace*: 50x) can exhaust the quota silently, so retries use
+     backoff with quota-error detection.
 
-  1. _hex_to_int() must handle HexBytes/bytes via int.from_bytes(), not
-     just str/int -- otherwise silently returns 0 for every value
-     (confirmed: this made every extracted ERC20 transfer's `value`
-     field wrong, silently, with no exception raised).
-  2. Topic-hash comparison must strip the "0x" prefix and lowercase
-     BOTH sides before comparing -- HexBytes.hex() omits "0x", so a
-     naive comparison against a "0x..."-prefixed constant silently
-     NEVER matches, again with no exception and no visible error.
-  3. Google RPC's per-method request multipliers (e.g. debug_trace* is
-     50x) make silent quota exhaustion a real risk -- retry/backoff
-     with quota-error detection is reused rather than a naive retry.
-
-Do not "clean up" or rewrite this logic without re-reading the
-enrichment script's own inline comments explaining WHY each piece is
-shaped the way it is.
-
-CONNECTION: Google Blockchain RPC, auth via ?key=... query param (NOT a
-header) -- confirmed from the project's real working endpoint. Pass the
-full URL (including your key) via the rpc_url argument or the
-CHAIN_RPC_URL environment variable; never hardcode a real key in this
-file.
+CONNECTION: pass the full endpoint URL (including its key) via the rpc_url argument or the environment variable ETH_RPC_URL
+(see .env.example). Never write a key into this file.
 
 Usage:
     from chain_tool import fetch_transaction_by_hash, fetch_block_range, fetch_next_block
 
     tx = fetch_transaction_by_hash("0xabc...")
     blocks = fetch_block_range(start=19000000, end=19000002)
-    latest = fetch_next_block()  # pulls the next block after the last one fetched
-"""
+    latest = fetch_next_block()  # pulls the next block after the last one fetched"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -59,17 +32,9 @@ from typing import Any, Dict, List, Optional
 RPC_URL_ENV_VAR = __import__("paths").rpc_url(required=False)   # set ETH_RPC_URL (see .env.example)
 # Rate settings below were tuned for a Google Cloud Blockchain RPC endpoint (archive node).
 
-REQUESTS_PER_SECOND = 80   # user's proven config (retrieve_to_from_fields.py).
-                           # (Alchemy fallback needs 10; see RPC_URL_ENV_VAR notes.)
-                            # An overnight sustained build hit 5000+ 429s at this
-                            # rate, but that was compounded by a retry-storm bug
-                            # (empty-result fetches weren't retried, then many
-                            # threads re-hammered at once) -- now fixed in
-                            # build_v6_windows._fetch_blocks. Re-trying 80/s.
-# Concurrent enrichment workers. The RateLimiter still spaces every RPC
-# start at REQUESTS_PER_SECOND, so this only overlaps network wait -- it
-# does NOT bypass rate limiting. 16 is a conservative ceiling (well under
-# 80/s) that still yields a real speedup on multi-tx enrichment.
+REQUESTS_PER_SECOND = 80   # limit for the endpoint used; others may need less (e.g. 10)
+                           # Concurrent enrichment workers. The RateLimiter still spaces every RPC start at REQUESTS_PER_SECOND, so this only
+                           # overlaps network wait; it does NOT bypass rate limiting.
 MAX_CONCURRENT_FETCHES = 16  # (Alchemy fallback: drop to 4; see RPC_URL_ENV_VAR notes.)
 RETRY_ATTEMPTS = 4
 RETRY_BASE_DELAY_SEC = 1.0
@@ -98,8 +63,8 @@ RPC_FETCH_DEBUG_LOG = str(__import__('paths').LOGS / "rpc_fetch_debug.jsonl")
 _LAST_FETCH_MISS: Dict[str, Any] = {}
 _LEAN_BLOCK_CACHE_STATS = {"hits": 0, "misses": 0, "stores": 0, "evictions": 0}
  
-# Event topic hashes for token transfer parsing (ERC20/721/1155) --
-# copied verbatim from the project's enrichment script.
+# Event topic hashes for token transfer parsing (ERC20/721/1155), as in
+# dataset/enrich_classic_labels.py.
 ERC20_TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 ERC721_TRANSFER_TOPIC = ERC20_TRANSFER_TOPIC
 ERC1155_SINGLE_TOPIC = "0xc3d58168c5ae7397731d063d5bbf3d657706970af3751f3f69f12bcc892d01db"
@@ -114,8 +79,7 @@ _QUOTA_OR_RATE_LIMIT_MARKERS = (
  
  
 # ---------------------------------------------------------------------------
-# Hex/bytes normalization helpers -- copied verbatim from the project's
-# validated enrichment script. See module docstring bug #1/#2.
+# Hex/bytes normalization helpers (see the module docstring, points 1 and 2)
 # ---------------------------------------------------------------------------
  
 def _hex_to_int(hex_val: Any) -> int:
@@ -143,15 +107,8 @@ def _hex_to_int(hex_val: Any) -> int:
  
  
 def _to_hex_str(val: Any) -> Optional[str]:
-    """Normalize to a hex string WITH a leading '0x' -- HexBytes.hex()
-    silently omits the '0x' prefix, which is a real bug if the result
-    (a tx hash, an address) is later compared against or looked up by a
-    string that DOES include '0x' (e.g. every hash in the training
-    dataset). Confirmed via smoke test on 2026-08-14: get_transaction()
-    returned tx.hash as HexBytes, and without this normalization the
-    "hash" field in fetch_transaction_by_hash()'s output silently came
-    out without '0x' -- same class of prefix-stripping bug as
-    _topic_hex()'s already-documented one, just in a different field."""
+    """Normalize to a hex string WITH a leading '0x'. HexBytes.hex() omits the prefix, so without this a hash or address
+    would not match a string that includes '0x' (e.g. every hash in the labelled dataset)."""
     if val is None:
         return None
     if isinstance(val, str):
@@ -170,8 +127,7 @@ def _to_hex_str(val: Any) -> Optional[str]:
  
  
 def _topic_hex(t) -> str:
-    """Normalize a topic (HexBytes, bytes, or str) to lowercase hex
-    WITHOUT the 0x prefix -- see module docstring bug #2."""
+    """Normalize a topic (HexBytes, bytes, or str) to lowercase hex WITHOUT the 0x prefix (see the module docstring, point 2)."""
     if t is None:
         return ""
     if hasattr(t, "hex"):
@@ -187,9 +143,8 @@ def _topic_hex(t) -> str:
  
  
 def _extract_token_transfers_from_logs(logs: List[Dict], tx_hash: str = "") -> List[Dict]:
-    """ERC20/721/1155 transfer extraction -- copied verbatim from the
-    project's validated enrichment script (see that script for the full
-    rationale on each branch)."""
+    """ERC20/721/1155 transfer extraction, same logic as in
+    dataset/enrich_classic_labels.py."""
     erc20_topic_stripped = ERC20_TRANSFER_TOPIC.lower().replace("0x", "", 1)
     erc1155_single_stripped = ERC1155_SINGLE_TOPIC.lower().replace("0x", "", 1)
     erc1155_batch_stripped = ERC1155_BATCH_TOPIC.lower().replace("0x", "", 1)
@@ -1149,35 +1104,23 @@ def fetch_transactions_by_hash(
 
 
 def fetch_block_range(start, end, rpc_url=None, full_transactions=True, concurrent=True):
-    """Fetches blocks [start, end] INCLUSIVE, each with its transactions
-    fully populated (including token_transfers per transaction, via
-    fetch_transaction_by_hash's logic) -- ready to feed into Stage 1's
-    filtering step.
- 
+    """Fetches blocks [start, end] INCLUSIVE, each with its transactions fully populated (including token_transfers per
+    transaction, as in fetch_transaction_by_hash).
+
     Args:
         start, end: int block numbers, inclusive on both ends.
-        full_transactions: if True (default), enrich every transaction
-            in every block with token_transfers via receipt-log parsing
-            (receipt RPC per tx; bodies reused from get_block). If False, returns
-            blocks with only the raw tx list from eth_getBlockByNumber
-            (no token_transfers) -- much cheaper, use if Stage 1's
-            selector-filter can run on raw calldata alone before
-            deciding which transactions are even worth full enrichment.
-            Lean results are stored in an in-process tip-relative cache so
-            rolling lookback overlaps do not re-RPC the same block_number.
-        concurrent: if True (default) and full_transactions=True, enrich
-            each block's transactions concurrently (bounded workers +
-            shared RateLimiter). Parsing/order unchanged.
- 
+        full_transactions: if True (default), enrich every transaction in every block with token_transfers via
+            receipt-log parsing (receipt RPC per tx; bodies reused from get_block). If False, returns blocks with only the
+            raw tx list from eth_getBlockByNumber (no token_transfers), which is much cheaper. Lean results are stored in
+            an in-process tip-relative cache so rolling lookback overlaps do not re-RPC the same block_number.
+        concurrent: if True (default) and full_transactions=True, enrich each block's transactions concurrently (bounded
+            workers + shared RateLimiter).
+
     Returns:
         list of dicts: [{"block_number": int, "transactions": [...]}]
-        (transactions shaped per fetch_transaction_by_hash's docstring
-        when full_transactions=True; a leaner raw shape otherwise).
-        Blocks that fail to fetch after retries are SKIPPED (not
-        included), with a warning printed -- caller should check
-        len(result) against (end - start + 1) if completeness matters.
-        Failed per-tx enrichments are skipped (same as pre-concurrency).
-    """
+        (transactions shaped as in fetch_transaction_by_hash when full_transactions=True; a leaner raw shape otherwise).
+        Blocks that fail to fetch after retries are SKIPPED (not included), with a warning printed; the caller should check
+        len(result) against (end - start + 1) if completeness matters. Failed per-tx enrichments are skipped."""
     w3 = connect(rpc_url)
     if start > end:
         raise ValueError(f"fetch_block_range(): start ({start}) must be <= end ({end})")
@@ -1241,20 +1184,12 @@ def fetch_block_range(start, end, rpc_url=None, full_transactions=True, concurre
 
 
 def fetch_next_block(rpc_url=None, full_transactions=True):
-    """Fetches exactly one block: the block after the last one fetched
-    via fetch_next_block()/fetch_block_range() in this process, OR the
-    current chain head if nothing has been fetched yet this session.
- 
-    This is the Stage-1-lookahead tool: the orchestrator calls this when
-    it wants to extend a window by one block (e.g. suspected Insertion
-    pattern, profit tx not yet visible). See architecture Layer 3/4 --
-    capped by the autonomy ceiling (max 2-3 blocks forward) at the
-    ORCHESTRATOR level, not enforced inside this function itself.
- 
+    """Fetches exactly one block: the block after the last one fetched via fetch_next_block()/fetch_block_range() in this
+    process, OR the current chain head if nothing has been fetched yet. Any limit on how far a window may be extended is
+    the caller's responsibility.
+
     Returns:
-        dict {"block_number": int, "transactions": [...]} for the single
-        new block, or None if the fetch failed after retries.
-    """
+        dict {"block_number": int, "transactions": [...]} for the single block, or None if the fetch failed after retries."""
     w3 = connect(rpc_url)
 
     real_head, head_err = _read_real_head(w3)
@@ -1309,11 +1244,8 @@ def reset_lookahead_state():
  
  
 if __name__ == "__main__":
-    # Smoke test: python chain_tool.py <rpc_url> <known_tx_hash>
-    # Fetches one known transaction (e.g. one from your labeled dataset,
-    # so you can visually compare token_transfers against what's already
-    # stored there) and fetches the chain head block, to confirm the
-    # connection + parsing logic works against your real endpoint.
+    # Quick check: python common/chain_tool.py <rpc_url> <known_tx_hash>
+    # Fetches one known transaction and the chain head block, to confirm that connection and parsing work.
     import sys
     import json
  

@@ -1,30 +1,20 @@
-"""Cap L2 window size at LIVE_PACK_MAX_TX=20 (build_v6_windows.py's own
-packer ceiling) -- the flood fix (rebuild_l2_flood_cases.py) correctly forces
-every real attacker_tx_all leg into the window via _pack_with_forced_legs,
-which intentionally EXCEEDS max_tx when the flood itself is bigger than 20
-(that's the function's whole point: never drop a required leg). Live
-inference has no gold legs to force, so it can never produce a window bigger
-than 20 -- training on a 32-tx window when live tops out at 20 is a real
-train/live shape mismatch for exactly the densest floods. Found only 2 L2
-windows affected (32 tx, 28 tx; every other L2 window was already <=20).
+"""Cap L2 window size at LIVE_PACK_MAX_TX=20 (the packer's ceiling).
+_pack_with_forced_legs keeps every attacker_tx_all leg even when the flood is
+bigger than 20, while a live window never has more than 20 transactions. Only
+2 L2 windows are affected (32 tx, 28 tx).
 
 Policy: sort transactions chronologically (blockNumber, transactionIndex),
 keep the first 20, but GUARANTEE the canonical roles.attacker_tx survives
 (swap it in for the last kept transaction if the slice would have dropped
-it) -- so the window stays coherent (roles.attacker_tx always points at a
-transaction that's actually present). Then:
-  - roles.attacker_tx_all trimmed to only the hashes still present (so it
-    keeps meaning "the flood as shown in this window", not a stale
-    ground-truth list referencing hashes no longer in `transactions` --
-    that mismatch is exactly what the flood-loss bug looked like before it
-    was fixed, so this keeps the same invariant intact under the new cap).
-  - tx roles re-tagged (same logic as materialize_attacker_cluster_roles.py).
+it), so roles.attacker_tx always points at a transaction that is present. Then:
+  - roles.attacker_tx_all is trimmed to the hashes still present ("the flood
+    as shown in this window").
+  - tx roles re-tagged (same logic as materialize_attacker_roles.py).
   - grouping_key recomputed from the surviving transactions (expected
     unchanged -- every L2 flood is single-block).
 
 In:  final_merged_splits_v21_l2_flood_fixed/
-Out: final_merged_splits_v22_l2_capped/
-"""
+Out: final_merged_splits_v22_l2_capped/"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

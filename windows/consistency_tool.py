@@ -1,38 +1,19 @@
 """
 consistency_tool.py
 ====================
-Phase 1 tool wrapper: check_structural_consistency(parsed_prediction) -> dict
+check_structural_consistency(parsed_prediction) -> dict
 
-Extracts the structural-consistency check evaluate_model.py already runs
-as a POST-HOC, WHOLE-TEST-SET metric (see its "Structural consistency"
-section, ~line 848) into a standalone, per-prediction callable -- so it
-can run automatically after every single classify_window() call, per
-the architecture decision (Layer 3: this runs automatically, is NOT an
-orchestrator-invoked tool).
+Structural-consistency check of one parsed prediction, run automatically after
+every classify_window() call (not an orchestrator-invoked tool). Two checks:
 
-TWO CHECKS, ONE NEW:
+1. TAG-VALUE check (LABEL_ALLOWED_TX_ROLE_TAGS): the tx_roles tags used are a
+   subset of the tags allowed for the predicted label. Same dict and comparison
+   as evaluation/evaluate_model.py.
 
-  1. TAG-VALUE check (LABEL_ALLOWED_TX_ROLE_TAGS) -- EXTRACTED VERBATIM
-     from evaluate_model.py's real, already-validated logic (line ~860:
-     `used_tags.issubset(allowed)`). This is a faithful port, not a
-     reimplementation -- same dict, same comparison, same semantics.
-
-  2. HASH-FIELD check (LABEL_ALLOWED_ROLES) -- this dict EXISTS in
-     evaluate_model.py (line ~124) but is NEVER USED anywhere in that
-     file (confirmed by grep -- it appears only in its own definition).
-     It is wired in HERE for the first time. Unlike check #1, this has
-     NOT been run against your real eval results before, so treat its
-     output as new/unvalidated signal, not a reproduction of a known
-     number. Logic: for the predicted label, exactly the ALLOWED hash
-     fields should be non-null and all OTHERS should be null -- i.e.
-     this checks BOTH "missing a required hash" AND "has a hash that
-     shouldn't be there" (evaluate_model.py's own comment gives the
-     canonical example: a label=7 prediction that still has a non-null
-     victim_tx is self-contradictory, since label 7 structurally has no
-     victim).
-
-Both checks together are the two structural-ambiguity signals Stage 3
-of the architecture (escalation decision) is meant to use.
+2. HASH-FIELD check (LABEL_ALLOWED_ROLES): for the predicted label, exactly the
+   ALLOWED hash fields should be non-null and all OTHERS null. It finds both a
+   missing required hash and a hash that should not be there, e.g. a label-7
+   prediction with a non-null victim_tx (label 7 structurally has no victim).
 
 Usage:
     from consistency_tool import check_structural_consistency
@@ -45,17 +26,14 @@ Usage:
     #     "hash_field_issues": list[str],   # human-readable, e.g.
     #                                        # ["victim_tx should be null for label 7 but is not"]
     #     "is_structurally_consistent": bool or None,  # AND of both checks
-    # }
-"""
+    # }"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
 
 # ---------------------------------------------------------------------------
-# LABEL_ALLOWED_TX_ROLE_TAGS -- copied VERBATIM from evaluate_model.py
-# (line ~135). Do not edit independently of that file; if the schema
-# ever changes, update both places or better, refactor evaluate_model.py
-# to import from here instead.
+# LABEL_ALLOWED_TX_ROLE_TAGS -- same dict as in evaluate_model.py; keep the two
+# in sync.
 # ---------------------------------------------------------------------------
 LABEL_ALLOWED_TX_ROLE_TAGS = {
     0: {"attacker", "victim", "normal"},
@@ -70,31 +48,16 @@ LABEL_ALLOWED_TX_ROLE_TAGS = {
 }
 
 # ---------------------------------------------------------------------------
-# LABEL_ALLOWED_ROLES -- copied VERBATIM from evaluate_model.py (line
-# ~124). This dict is DEFINED but UNUSED in evaluate_model.py itself
-# (confirmed by grep). Wired into a real check here for the first time --
-# see module docstring, check #2.
+# LABEL_ALLOWED_ROLES -- hash fields that must be non-null per label (check #2
+# in the module docstring).
 # ---------------------------------------------------------------------------
 LABEL_ALLOWED_ROLES = {
     0: {"attacker_tx", "victim_tx"},
     1: {"attacker_tx", "victim_tx", "profit_tx"},
-    2: {"attacker_tx"},   # CORRECTED 2026-08-16 (was {attacker_tx, victim_tx}) --
-                           # confirmed against real labeled data: Suppression (label
-                           # 2) attacks structurally NEVER have a victim_tx, because
-                           # the attack IS the prevention of the victim's transaction
-                           # from being included at all -- there is no victim
-                           # transaction hash to record, by definition of the attack
-                           # itself. The old value silently flagged EVERY correct
-                           # label-2 prediction as structurally "inconsistent" (this
-                           # dict was dead code in evaluate_model.py, so it never
-                           # affected reported accuracy there -- but once wired into
-                           # the live orchestrator's escalation trigger, this false
-                           # inconsistency signal caused a real wrong answer on
-                           # window 346: classifier correctly predicted label 2,
-                           # false "inconsistency" triggered escalation, ambiguous
-                           # broad-query RAG content let the model talk itself into
-                           # an incorrect label 0). Found and confirmed via direct
-                           # dataset check, 2026-08-16.
+    2: {"attacker_tx"},   # no victim_tx:
+                           # Suppression prevents the victim's transaction from
+                           # being included, so there is no victim transaction
+                           # hash to record.
     3: {"attacker_tx", "victim_tx"},
     4: {"attacker_tx", "victim_tx"},
     5: {"attacker_tx", "victim_tx"},
@@ -106,15 +69,10 @@ LABEL_ALLOWED_ROLES = {
 ALL_ROLE_FIELDS = ["attacker_tx", "victim_tx", "profit_tx", "oracle_tx"]
 
 # ---------------------------------------------------------------------------
-# CONFUSABLE_GROUPS -- the label pairs/groups your project has already
-# identified as genuinely hard for the model to distinguish (see
-# evaluate_model.py's expand_retrieval_labels() and the architecture
-# discussion log). Used by suggest_escalation_target() below to derive a
-# specific candidate_label for RAG targeting, rather than trusting the
-# orchestrator LLM to pick one freely -- see that function's docstring
-# for why (window[1576], 2026-08-14: model queried RAG around its OWN
-# wrong predicted label instead of the label its structural inconsistency
-# actually implied).
+# CONFUSABLE_GROUPS -- the label pairs/groups that are hard for the model to
+# distinguish. Used by suggest_escalation_target() below to derive a specific
+# candidate_label for the retrieval query from the structural inconsistency,
+# rather than from the model's own predicted label.
 # ---------------------------------------------------------------------------
 CONFUSABLE_GROUPS = {
     0: 1, 1: 0,       # Displacement <-> Insertion
@@ -122,10 +80,8 @@ CONFUSABLE_GROUPS = {
     6: 7, 7: 6,       # Oracle Displacement <-> Atomic Sandwich (liquidation family)
 }
 
-# Human-readable label names, for building a real query_text -- matches
-# target_format.py's LABEL_NAMES exactly (duplicated here rather than
-# imported, to keep consistency_tool.py's only dependency being its own
-# verbatim-copied dicts; see that file if these ever drift).
+# Human-readable label names, for building the query_text -- same as
+# LABEL_NAMES in target_format.py (copied so that this module has no imports).
 LABEL_NAMES = {
     0: "Displacement",
     1: "Insertion",
@@ -143,32 +99,18 @@ def suggest_escalation_target(parsed_prediction, consistency_result):
     to use when escalating, instead of leaving that choice to the
     orchestrator LLM's own judgment.
 
-    WHY THIS EXISTS: on window[1576] (2026-08-14), the model correctly
-    detected a structural inconsistency (label 1 predicted, profit_tx
-    null -- profit_tx is REQUIRED for label 1) and correctly decided to
-    escalate, but then targeted the RAG query at labels 3 vs 4 -- a
-    completely unrelated confusable pair -- instead of the 0 vs 1 pair
-    its OWN inconsistency was actually about. The final answer still
-    happened to land on the correct label (0), but likely from residual
-    system-prompt reasoning, not from the (irrelevant) retrieved content.
-    This function closes that gap by deriving the target directly from
-    structural fact, the same way repair_schema_inconsistent_prediction()
-    in target_format.py already does for the one case it covers (label 1
-    with no profit signal -> label 0) -- generalized here to read
-    hash_field_issues for ANY label, not just that one hardcoded case.
+    The target comes from the structural fact itself: e.g. label 1 predicted
+    without profit_tx (required for label 1) points to label 0, and a query
+    about any other pair would retrieve irrelevant content.
 
     Priority order for deriving the target:
       1. If hash_field_issues names a specific missing/extra field, and
          the predicted label has a known confusable partner (see
-         CONFUSABLE_GROUPS), target that partner. This is the strongest
-         signal -- e.g. label 1 missing profit_tx structurally suggests
-         label 0 (the sibling label that doesn't require profit_tx).
+         CONFUSABLE_GROUPS), target that partner.
       2. Else, if the predicted label is simply IN a confusable group
-         (even without a specific hash-field issue -- e.g. a tag-value-
-         only inconsistency), target its known partner.
+         (e.g. a tag-value-only inconsistency), target its known partner.
       3. Else (inconsistent but no known confusable partner), return
-         candidate_label=None -- a broad, unfiltered query is the honest
-         fallback rather than fabricating a target with no real basis.
+         candidate_label=None, i.e. a broad, unfiltered query.
 
     Args:
         parsed_prediction: the model's parsed classify_window output
@@ -178,8 +120,7 @@ def suggest_escalation_target(parsed_prediction, consistency_result):
 
     Returns:
         dict: {"candidate_label": int or None, "query_text": str}
-        Always returns a usable query_text, even in the None-target case.
-    """
+        Always returns a usable query_text, even in the None-target case."""
     pred_label = _normalize_pred_label(parsed_prediction.get("label")) if isinstance(parsed_prediction, dict) else None
     issues = consistency_result.get("hash_field_issues") or []
 
@@ -213,9 +154,8 @@ def suggest_escalation_target(parsed_prediction, consistency_result):
         )
         return {"candidate_label": partner, "query_text": query_text}
 
-    # Case 3: no known confusable partner for this label -- honest
-    # fallback to a broad, unfiltered query rather than guessing a
-    # target with no structural basis.
+    # Case 3: no known confusable partner for this label -- broad,
+    # unfiltered query.
     pred_name = LABEL_NAMES.get(pred_label, str(pred_label)) if pred_label is not None else "the predicted label"
     issue_summary = "; ".join(issues) if issues else "a structural inconsistency"
     query_text = (
@@ -250,10 +190,9 @@ def _check_tag_values(pred_label, pred_tx_roles):
 
 
 def _check_hash_fields(pred_label, pred_obj):
-    """NEW check (not present in evaluate_model.py's actual logic --
-    see module docstring). For the predicted label, every field in
-    LABEL_ALLOWED_ROLES[pred_label] should be non-null, and every OTHER
-    role field should be null. Returns (is_consistent_or_None, issues_list).
+    """For the predicted label, every field in LABEL_ALLOWED_ROLES[pred_label]
+    should be non-null, and every OTHER role field should be null.
+    Returns (is_consistent_or_None, issues_list).
 
     issues_list contains human-readable strings for every violation
     found (empty list if consistent), e.g.:
@@ -336,8 +275,7 @@ def check_structural_consistency(parsed_prediction):
 if __name__ == "__main__":
     # Smoke test with hand-built cases -- no model/GPU needed, pure logic.
     # Covers: fully consistent case, tag-value violation, hash-field
-    # violation (the exact "label 7 with non-null victim_tx" example from
-    # evaluate_model.py's own comment), and benign.
+    # violation (label 7 with non-null victim_tx), and benign.
 
     test_cases = [
         {

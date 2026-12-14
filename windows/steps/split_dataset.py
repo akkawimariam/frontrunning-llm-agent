@@ -3,59 +3,32 @@
 Global Leak-Safe Chronological Split Script (train/val/test)
 ================================================================
 Splits the (downsampled) window dataset into train/val/test using a
-PER-LABEL chronological cut (unchanged from the original design -- still
-needed because several labels are heavily concentrated in specific eras
-of the block range), but now with GLOBAL, CROSS-LABEL connected
-components for boundary correction, using TWO linking rules instead of
-one:
+PER-LABEL 70/15/15 chronological cut (several labels are heavily
+concentrated in specific eras of the block range), with GLOBAL,
+CROSS-LABEL connected components for boundary correction. Two windows are
+linked by either rule:
 
-  1. HASH OVERLAP: two windows link if they share >=1 transaction hash
-     (the original rule -- but now checked GLOBALLY across all labels,
-     not scoped per-label).
-  2. BLOCK-RANGE OVERLAP: two windows link if their [block_start,
-     block_end] ranges overlap by >=1 block, even with ZERO shared
-     hashes.
+  1. HASH OVERLAP: they share >=1 transaction hash.
+  2. BLOCK-RANGE OVERLAP: their [block_start, block_end] ranges overlap by
+     >=1 block, even with ZERO shared hashes.
 
-WHY THIS CHANGED FROM THE ORIGINAL DESIGN (evidence, not guesswork):
-  - A diagnostic (diagnose_split_risks.py) found real, label-dependent
-    block-range overlap without hash overlap: 60.5% of Label 3's windows
-    and 45.0% of Label 4's windows are chronologically entangled with a
-    neighbor sharing zero transaction hashes -- invisible to the
-    original hash-only component logic.
-  - The same diagnostic found 2,784 transaction hashes shared ACROSS
-    labels (2,610 of them between Labels 6 and 7 specifically) --
-    invisible to the original PER-LABEL component scoping, since it
-    never compared windows from different labels against each other.
-  - A follow-up diagnostic (diagnose_component_sizes.py) checked whether
-    switching to "any block overlap" linking would cause runaway
-    component-size explosions (a real risk demonstrated on synthetic
-    data: a chain of windows each overlapping only their immediate
-    neighbor by 1 block can transitively collapse into one giant
-    component). On the REAL dataset this did not happen: max component
-    size only grew from 49 (hash-only) to 58 (any-overlap), with zero
-    components anywhere near a size that would starve any label's
-    val/test split. Any-overlap linking was confirmed safe to use here,
-    not assumed safe.
+Why both rules, checked across all labels: 60.5% of Label 3's windows and
+45.0% of Label 4's windows overlap in block range with a neighbor sharing
+no transaction hash, and 2,784 transaction hashes are shared ACROSS labels
+(2,610 of them between Labels 6 and 7). Block-overlap linking does not
+create runaway components on this dataset: the largest component has 58
+windows (49 with hash overlap only).
 
-WHAT STAYED THE SAME:
-  - Per-label 70/15/15 chronological cut (sort by block midpoint within
-    each label, cut independently -- still correct given labels'
-    differing temporal concentration).
-  - Component-majority-vote assignment across a cut boundary (a whole
-    component goes entirely to whichever split the majority of its
-    windows' chronological position would put it in).
-  - Final global hash-overlap leak verification after splitting (now
-    logically redundant with the global component step, but kept as an
-    independent, from-scratch check -- a real bug in the component logic
-    would still be caught here rather than only trusted because the
-    same code produced both).
+A whole component goes to whichever split the majority of its windows'
+chronological position would put it in. A final hash- and block-overlap
+check is done independently of the component logic, so that an error there
+would still be caught.
 
 Usage:
     python split_dataset.py --input entry_windows_downsampled.json --output-dir splits/
 
 Produces: splits/train.json, splits/val.json, splits/test.json,
-          splits/split_summary.json
-"""
+          splits/split_summary.json"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -158,9 +131,7 @@ def build_global_components(all_windows):
             uf.union(first, other)
 
     # --- Rule 2: block-range overlap (any overlap >=1 block), GLOBAL ---
-    # Confirmed safe on the real dataset via diagnose_component_sizes.py
-    # (max component size 49 -> 58, no runaway components) before being
-    # adopted here -- not assumed safe.
+    # Largest component on this dataset: 58 windows (see module docstring).
     entries = []
     for wid, w in wid_to_window.items():
         br = block_range(w)

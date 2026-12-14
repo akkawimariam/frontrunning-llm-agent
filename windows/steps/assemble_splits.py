@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Assemble build_v7_windows.py's output into final_merged_splits_v7/
-(same schema as v5p), run an integrity check, and print a clear PASS/BLOCK
-verdict that the overnight watcher script gates training on.
+"""Assemble the output of build_case_windows.py into final_merged_splits_v7/, run an
+integrity check, and print a PASS/BLOCK verdict.
 
 PASS  -> writes final_merged_splits_v7/{train,val,test}_final_merged.json,
          prints "ASSEMBLE_VERDICT: PASS"
 BLOCK -> writes NOTHING to final_merged_splits_v7/, prints
-         "ASSEMBLE_VERDICT: BLOCK" + reasons. The watcher must not proceed
-         to training on a BLOCK.
-"""
+         "ASSEMBLE_VERDICT: BLOCK" + reasons; do not train on a BLOCK."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -84,10 +81,9 @@ def main():
             raw_rows.append(json.loads(line))
     print(f"[assemble] {len(raw_rows)} raw rows (includes retried duplicates)")
 
-    # Dedupe by case_id -- the log is append-only and cases that failed
-    # BEFORE this morning's bug fixes were retried and re-written as
-    # successes later. Keep the successful record per case_id; only fall
-    # back to a 'failed' record if the case never succeeded in any attempt.
+    # Dedupe by case_id -- the log is append-only, and a failed case may have
+    # been retried successfully later. Keep the successful record per case_id;
+    # only fall back to a 'failed' record if the case never succeeded.
     best = {}
     for r in raw_rows:
         cid = r.get("case_id")
@@ -155,10 +151,9 @@ def main():
         for i, sib_txs in enumerate(sibs[:cap]):
             out.append(sibling_window(sib_txs, f"v7_{split}_sibling_{i}"))
 
-        # --- benign-fraction cap (v7): the model over-predicts benign; keep
-        # benign windows (built-benign + siblings) at <= BENIGN_TARGET_FRACTION
-        # of the split. Only trims the TRAIN split (val/test stay natural for
-        # honest eval). ---
+        # --- benign-fraction cap: keep benign windows (built-benign + siblings)
+        # at <= BENIGN_TARGET_FRACTION of the split. Only trims the TRAIN split
+        # (val/test stay natural). ---
         if split == "train":
             atk = [w for w in out if str(w.get("label")) != "benign"]
             ben = [w for w in out if str(w.get("label")) == "benign"]

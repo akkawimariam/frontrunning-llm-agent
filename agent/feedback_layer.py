@@ -1,31 +1,25 @@
-"""
-feedback_layer.py (2026-10-05) -- the feedback loop's FINAL, FROZEN output wired into the live pipeline.
-
-What it is (Section 4.4.1):
-  fine-tuned model + tier-3 RAG with the retained rule texts  ->  L6/L7 log tool  ->  the guard rules of GUARD_RULES
+"""Final, frozen output of the feedback loop in the live pipeline (Section 4.4.1):
+  fine-tuned model + tier-3 knowledge with the retained rule texts  ->  L6/L7 log tool  ->  the guard rules of GUARD_RULES
   (final agent: agent/rules/guard_rules.json, 21 rules; replay agent: guard_rules_replay.json, 8 rules).
-
-Called instead of verdict_rules.apply_attack_evidence_publish_bar() by fast_lane / escalation_lane via publish().
 
 Environment switches (read at call time):
   FEEDBACK_LAYER           on (default) | off
-        on  -> the measured final system decides what is published; the legacy publish bar runs in SHADOW only
-               (its would-be decision is stored in report["legacy_publish_bar_shadow"], never applied)
-        off -> legacy behaviour: verdict_rules.apply_attack_evidence_publish_bar() exactly as before
+      on  -> this layer decides what is published; the evidence bar of verdict_rules.py runs in SHADOW only
+             (its would-be decision is stored in report["legacy_publish_bar_shadow"], never applied)
+      off -> verdict_rules.apply_attack_evidence_publish_bar() decides
   FEEDBACK_LAYER_RAG       on (default) | off   -- when the layer is on, point CLEAN_LOOP_RULES/EXAMPLES at the frozen
-                                                   learned RAG rules (only if the caller has not set them already)
+                           learned rule texts (only if the caller has not set them already)
   FEEDBACK_LAYER_RECEIPTS  on (default) | off   -- fetch receipt logs (RPC) for L6/L7 answers; off = use cached receipts
-                                                   only (the log tool then abstains on uncached windows) -> no extra RPC
+                           only (the log tool then abstains on uncached windows) -> no extra RPC
   FEEDBACK_LAYER_LOG       path of the side log (default under work/)
   FEEDBACK_LAYER_REUSE_RECEIPTS     on | off (default) -- use the receipts the window builder already fetched
-                                    (passed as apply_feedback_layer(..., receipts=)); RPC only for the rest
+                           (passed as apply_feedback_layer(..., receipts=)); RPC only for the rest
   FEEDBACK_LAYER_RECEIPTS_IN_MEMORY on | off (default) -- add new receipts to the guard rules' cache in memory
-                                    instead of guard.reload_receipts() (which re-reads every cache file on the next check)
+                           instead of guard.reload_receipts() (which re-reads every cache file on the next check)
 
 Rules are FROZEN here: nothing is reviewed or added during a live run. Every non-benign answer the layer handles is
-appended to the side log (model label, log-tool relabel, blocking rule, final label, frozen-auditor verdict, timing)
-so false alarms caught live can be counted later.
-"""
+appended to the side log (model label, log-tool relabel, blocking rule, final label, auditor verdict, timing), so false
+alarms caught live can be counted later."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -42,7 +36,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 import paths as _paths_cfg
 
-import verdict_rules  # legacy publish bar
+import verdict_rules  # evidence publish bar
 
 _LOCK = threading.Lock()
 _STATE = {"rules": None, "rec": None}
@@ -169,6 +163,6 @@ def publish(report: dict, window: dict) -> dict:
         report["legacy_publish_bar_shadow"] = {"error": f"{type(e).__name__}: {e}"}
     try:
         return apply_feedback_layer(report, window)
-    except Exception as e:  # fail safe: fall back to the legacy bar, record why
+    except Exception as e:  # fail safe: fall back to the evidence bar, record why
         report["feedback_layer_error"] = f"{type(e).__name__}: {e}"
         return verdict_rules.apply_attack_evidence_publish_bar(report, window)

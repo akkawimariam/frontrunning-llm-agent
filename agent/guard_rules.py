@@ -83,7 +83,7 @@ _REC = None
 
 
 def _receipts():
-    """receipt topics: live cache + test/val validation receipts (fetched by l67_tool / fetch_val_l67.py)."""
+    """receipt topics: live cache + test/val receipts (evaluation/receipts/)."""
     global _REC
     if _REC is None:
         import log_tool as l67_tool

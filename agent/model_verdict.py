@@ -1,55 +1,24 @@
-"""
-online_ab_replay.py -- the live-demo harness for methodology item 2
-(feedback loop). See memory feedback-loop-design.md for the full design.
+"""Model verdicts on recorded windows, with the optional lesson store.
 
-DEFAULT MODE (2026-09-28, user decision: "one continuous run makes more
-sense -- does it get less over time"): replays the recorded window stream
-ONCE, in chronological tip order (reuses the block recordings already
-built for the latency-sim work,
-10- Building AI Agent/latency_sim/recordings/*.windows.jsonl), with
-apply_lessons=True throughout -- lesson_store.json accumulates live as
-mistakes are caught, and lessons from window N are visible to window N+1
-onward. Pass --with-baseline to also run a separate apply_lessons=False
-pass over the SAME data for comparison (useful later, not the default).
+real_verdict_fn() builds the model call used by the reference and replay runners.
 
-After every window's verdict, lesson_store.process_verdict() runs the
-right rule (all 8 labels now covered) and, if it fires:
-  - the verdict is corrected to benign in this harness's own bookkeeping
-    (mirrors the live publish bar's action; does NOT touch the real
-    pipeline -- L0/L5/L6 are still not wired into
-    verdict_rules.apply_attack_evidence_publish_bar itself). NO extra
-    model call happens for a caught mistake -- the already-generated JSON
-    is simply overwritten to benign and the window is done, exactly a
-    discarded false alarm, never a regenerate/retry.
-  - a lesson is recorded, available to all later windows
+The command-line run replays the recorded window stream ONCE, in chronological tip order (recordings made by
+record_blocks.py, *.windows.jsonl), with apply_lessons=True: lessons from window N are visible to window N+1 onward.
+--with-baseline also runs a separate apply_lessons=False pass over the SAME data for comparison.
+
+After every window's verdict, lesson_store.process_verdict() runs the check of the predicted label and, if it fails:
+  - the verdict is set to benign in this script's own bookkeeping (no extra model call, live pipeline not touched);
+  - a lesson is recorded, available to all later windows.
 
 Tracked per bucket (default 200 windows):
-  violation_rate        = rule violations / windows where the rule ran
-                           (i.e. the model predicted a non-benign label)
-  repeat_violation_rate  = of violations on a (family,label) that ALREADY
-                           had a trusted lesson (n_confirmed>=2) BEFORE
-                           this window, how many still violated -- this is
-                           the number that should approach 0 if lessons
-                           are actually working, isolated from "the model
-                           just made fewer non-benign predictions this
-                           bucket" or "chain activity was quieter".
+  violation_rate         = violations / windows where a check ran (i.e. the model predicted a non-benign label)
+  repeat_violation_rate  = share of violations on a (family,label) that ALREADY had a trusted lesson (n_confirmed>=2)
+                           BEFORE this window
 
-IMPORTANT COST NOTE: this needs FULL generation (classify_windows_batch),
-not the fast verdict-only path (classify_verdicts_batch) -- the rules
-check ROLE correctness (attacker_tx/victim_tx/oracle_tx hashes), which
-verdict-only mode never generates. This is a different, slower workload
-than the separate per-block LATENCY measurement thread; do not conflate
-the two. Two full passes (on+off) over N windows costs roughly 2x a
-normal full-generation replay.
+This needs FULL generation (classify_windows_batch), because the checks use the named transactions.
 
-Usage once the GPU is free (see main() for the exact call to swap in):
-  python feedback_loop_ab/online_ab_replay.py --recordings recent_a,range_b \
-      --adapter-dir "../9- llm model training/full_scale_output_v23_final_adapter" \
-      --routed-context-tier 1 --bucket-size 200 --tag v23_demo
-
-Dry-run now (no GPU, stub verdict function) to validate the harness logic:
-  python feedback_loop_ab/online_ab_replay.py --recordings recent_a --stub --tag dryrun
-"""
+usage: python agent/model_verdict.py --recordings recent_a,range_b --routed-context-tier 1 --bucket-size 200 --tag demo
+       python agent/model_verdict.py --recordings recent_a --stub --tag dryrun      (no GPU, stub verdict function)"""
 
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -70,8 +39,7 @@ import lesson_store as ls  # noqa: E402
 
 
 def load_recording_windows(name: str) -> List[dict]:
-    """Chronological (tip, window) pairs from a latency_sim recording's
-    comms-free window dump (built by latency_sim/build_bench.py)."""
+    """Chronological (tip, window) pairs from a recording's comms-free window dump (built by record_blocks.py)."""
     path = _paths_cfg.RECORDINGS / f"{name}.windows.jsonl"
     rows = []
     with open(path, encoding="utf-8") as f:
@@ -84,7 +52,7 @@ def load_recording_windows(name: str) -> List[dict]:
 
 def stub_verdict_fn(windows: List[dict], *, apply_lessons: bool, lesson_store_obj: Dict[str, dict]) -> List[dict]:
     """GPU-free stand-in for dry-testing the harness's bucketing/lesson
-    bookkeeping. NOT a real model -- uses content_router's structural
+    bookkeeping. NOT a real model -- uses the router's structural
     routing as a plausible-looking (but not accuracy-representative) fake
     verdict, so the plumbing can be exercised end to end before the real
     GPU function is swapped in (see real_verdict_fn below)."""
@@ -108,19 +76,12 @@ def stub_verdict_fn(windows: List[dict], *, apply_lessons: bool, lesson_store_ob
 def real_verdict_fn(adapter_dir: str, routed_context_tier: Optional[int], max_new_tokens: int = 512,
                      lora_merge: bool = True, lessons_placement: str = "before_window",
                      lessons_style: str = "descriptive"):
-    """Returns a verdict_fn closure bound to the real v23 model. Only
-    import torch/classify_tool here -- keeps --stub runs GPU-free. Call
-    classify_tool.load_classifier(adapter_dir) once before the replay
-    loop starts (not per-call) to avoid reloading the model every batch.
+    """Returns a verdict_fn closure bound to the fine-tuned model. Imports torch/classify_tool only here, which keeps --stub
+    runs GPU-free. Call classify_tool.load_classifier(adapter_dir) once before the loop starts, to avoid reloading the
+    model every batch.
 
-    lora_merge: reuses the latency-sim thread's validated-safe LoRA merge
-    (latency_sim/lora_merge_bench.py -- 1/200 label flip on real ground
-    truth, ~27% real speedup, adopted as their production-safe config;
-    see memory latency-sim-per-block-methodology.md). Pure in-place model
-    surgery after the normal load -- never touches classify_tool.py or any
-    production file, same as that thread kept it. Default True since it's
-    already validated; pass False to compare against the unmerged model.
-    """
+    lora_merge: merge the LoRA deltas into the cached bf16 weights (lora_merge.py; 1 of 200 labels changes, ~27% faster).
+    In-place change of the loaded model. Pass False to run the unmerged model."""
     import classify_tool as ct
 
     ct.load_classifier(adapter_dir)
@@ -172,9 +133,7 @@ def run_arm(
         }
         buckets.append(b)
         t_bucket_start = now
-        # 2026-09-29 fix: print AS EACH BUCKET COMPLETES, not just at the end
-        # (main() used to only print after run_arm() returned ALL buckets --
-        # meant zero interim visibility even with a small bucket_size).
+        # print as each bucket completes, not only at the end
         print(f"  [live] n={b['n_windows']} eligible={b['n_eligible']} "
               f"violation_rate={b['violation_rate']} repeat_violation_rate={b['repeat_violation_rate']} "
               f"bucket_wall_s={b['bucket_wall_s']} cumulative_wall_s={b['cumulative_wall_s']}")
@@ -204,8 +163,8 @@ def run_arm(
             if fired:
                 cur["n_violations"] += 1
             if predictions_log_path:
-                # 2026-09-30: every non-benign prediction (fired rule or not) with its full window,
-                # so passers can be manually audited (violations log only keeps rule-caught ones)
+                # every non-benign prediction (fired rule or not) with its full window, for the manual audit
+                # (the violations log only keeps rule-caught ones)
                 with open(predictions_log_path, "a", encoding="utf-8") as pf:
                     pf.write(json.dumps({"tip": tip, "label": label, "rule_fired": bool(fired),
                                          "parsed": parsed, "family": family, "window": window}, default=str) + "\n")
@@ -254,23 +213,23 @@ def main():
     ap.add_argument("--stub", action="store_true", help="dry-run with the GPU-free stub verdict function")
     ap.add_argument("--with-baseline", action="store_true",
                     help="also run a separate apply_lessons=False pass over the same data for comparison "
-                         "(default: single continuous run with lessons on, per user decision 2026-09-28)")
+                         "(default: single continuous run with lessons on)")
     ap.add_argument("--adapter-dir", default=str(_paths_cfg.ADAPTER))
     ap.add_argument("--routed-context-tier", type=int, default=1)
     ap.add_argument("--max-new-tokens", type=int, default=512)
-    ap.add_argument("--limit-windows", type=int, default=0, help="0=all; use a small number for a smoke test first")
+    ap.add_argument("--limit-windows", type=int, default=0, help="0=all; use a small number for a quick check")
     ap.add_argument("--no-lora-merge", action="store_true")
     ap.add_argument("--lessons-placement", default="before_window", choices=["before_window", "before_response"],
                     help="before_response places the lesson as the LAST thing before generation starts "
-                         "(2026-09-29 variant, tried after before_window showed 94.7% repeat-violation rate)")
+                         "(past the window's transactions)")
     ap.add_argument("--lessons-style", default="descriptive", choices=["descriptive", "imperative", "worked_example"],
-                    help="imperative = blunt HARD RULE wording (2026-09-29 variant, tried after "
-                         "descriptive wording showed 100% repeat-violation rate on both placements)")
+                    help="imperative = HARD RULE wording; descriptive = explanatory note;"
+                         "worked_example = past window, wrong output and correct answer")
     ap.add_argument("--predictions-log", default="",
                     help="append-mode JSONL of EVERY non-benign prediction with its full window (manual audit)")
     ap.add_argument("--violations-log", default=str(_paths_cfg.LOGS / "lesson_violations_log.jsonl"),
                     help="append-mode JSONL of every individual rule violation this run catches "
-                         "(2026-09-29: the raw per-mistake training-data log, separate from the capped "
+                         "(one record per mistake, separate from the capped"
                          "lesson_store.json which only keeps one example per family+label). "
                          "Accumulates ACROSS runs at the same path; pass '' to disable.")
     a = ap.parse_args()

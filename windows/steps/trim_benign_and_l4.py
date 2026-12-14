@@ -1,28 +1,23 @@
-"""Trim benign to 2500 and L4 to 2000 (2026-09-22, per-user request), then
-re-split ONLY those two labels' kept windows proportionally across
-train/val/test (same ~70.3/14.9/14.8% ratio as every other label). Every
-other label's windows and split assignment are left exactly as they are.
+"""Trim benign to 2,500 and L4 to 2,000 windows, then re-split ONLY those two
+labels' kept windows proportionally across train/val/test (same
+~70.3/14.9/14.8% ratio as every other label). Every other label's windows and
+split assignment are left as they are.
 
-Benign removal priority (least valuable first, protecting the hard-won
-work):
+Benign removal priority (least informative first):
   tier A (remove first): structurally empty -- no near-miss signal at all
   tier B (remove next):  ONLY the generic/broad auction-rebid-pair shape,
-                          and NOT one of the 750 newly-mined real hard
-                          negatives (those are protected regardless of
-                          which structural shape they happen to match)
-  tier C (protected, never removed unless the target is unreachable
-          without it): the 750 mined hard negatives (window_id starts
-          with "benign_l6_liq_"/"benign_l34_mint_"/"benign_l5_auction_"),
-          plus any window hitting a SPECIFIC near-miss shape (liquidation
-          selector, mint selector, gas-efficiency cluster, sandwich
-          bracket, atomic-bundle -- the rare, valuable categories)
+                         and NOT one of the 750 mined near-misses
+  tier C (protected, removed only if the target is unreachable without it):
+                         the 750 mined near-misses (window_id starts
+                         with "benign_l6_liq_"/"benign_l34_mint_"/"benign_l5_auction_"),
+                         plus any window hitting a SPECIFIC near-miss shape
+                         (liquidation selector, mint selector, gas-efficiency
+                         cluster, sandwich bracket, atomic-bundle)
 
-L4 removal: no value hierarchy applies (all are confirmed real attack
-windows) -- seeded random selection.
+L4 removal: seeded random selection.
 
 In:  final_merged_splits_v18_with_hardnegs/{train,val,test}_final_merged.json
-Out: final_merged_splits_v19_trimmed/{train,val,test}_final_merged.json
-"""
+Out: final_merged_splits_v19_trimmed/{train,val,test}_final_merged.json"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

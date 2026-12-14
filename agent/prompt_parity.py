@@ -247,15 +247,9 @@ def normalize_tx_for_training_prompt(
         if bn_i is not None and bn_i in block_timestamps:
             out["timestamp"] = block_timestamps[bn_i]
 
-    # NOTE: previously this zeroed out["gas"]/out["gasUsed"] whenever a native
-    # ETH transfer was present, on the theory that the merged training set uses
-    # 0 placeholders for transfer-only legs. Verified false against
-    # final_merged_splits_v4: gold attack legs (e.g. L4 w_entry204915 attacker)
-    # carry real receipt gas AND a native ETH transfer, byte-identical to what
-    # the replay RPC returns. Zeroing therefore CREATED a mismatch and destroyed
-    # the gas-magnitude signal L7 and the attacker/failed-victim gas asymmetry
-    # L3/L4 depend on. Pass real receipt gas through unchanged; only fill a
-    # genuinely missing field with the 0 placeholder.
+    # Real receipt gas is passed through unchanged, also when a native ETH transfer is present: labelled attack
+    # legs carry real receipt gas as well, and the gas magnitude is a signal for L7 and for the
+    # attacker/failed-victim asymmetry of L3/L4. Only a genuinely missing field gets the 0 placeholder.
     if out.get("gas") in (None, ""):
         out["gas"] = 0
     if out.get("gasUsed") in (None, ""):

@@ -1,33 +1,24 @@
-"""One-off rebuild for the 289 L2 windows found to have partial/total
-attacker-flood loss (see l2_affected_windows.json, produced by the
-2026-09-22 sanity-check session -- root cause: load_cases() in
-build_v6_windows.py never put attacker_tx_all into `need`, so the packer was
-free to drop real flood transactions; fixed there this same session).
+"""Rebuild the 289 L2 windows in which part of the attacker flood was missing
+(list in l2_affected_windows.json), so that every flood leg is inside the window.
 
-Re-derives the ORIGINAL case (tip, roles, need) for each affected window from
-final_merged_splits_v5p (the same source build_v6_windows.py's load_cases()
-reads), using the PATCHED load_cases() so `need` now includes the full
-attacker_tx_all flood. Matches to the 289 affected windows by attacker_tx
-hash (stable identity across every later split-rebalancing pass). Runs
-build_one() for just these 289 (real RPC calls -- same pipeline, same
-chain_tool endpoint, nothing new).
+Re-derives the ORIGINAL case (tip, roles, need) of each affected window from
+final_merged_splits_v5p with load_cases() of build_case_windows.py, whose `need`
+includes the full attacker_tx_all flood. Cases are matched to the 289 windows by
+attacker_tx hash (stable across the split-rebalancing steps). Runs build_one()
+for just these 289 (RPC calls).
 
 Then:
-  1. Re-tags tx roles on each rebuilt window using the exact same logic as
-     materialize_attacker_cluster_roles.py (attacker_tx_all -> "attacker"),
-     since build_one()'s own _finalize() only tags the single attacker_tx.
+  1. Re-tags tx roles on each rebuilt window with the same logic as
+     materialize_attacker_roles.py (attacker_tx_all -> "attacker"), since
+     build_one()'s own _finalize() only tags the single attacker_tx.
   2. Recomputes grouping_key (block_start/block_end) from the rebuilt
-     transaction list, defensively (expected unchanged -- the flood was
-     already verified single-block for every case).
+     transaction list (expected unchanged -- every flood is single-block).
   3. Splices the 289 rebuilt windows back into
-     final_merged_splits_v20_l5_rebalanced IN PLACE (same split each window
-     currently lives in, not its original build-time split -- later
-     rebalancing passes may have moved it), replacing only `transactions`,
-     `roles`, `grouping_key`. window_id/label untouched. Every other window
-     byte-identical.
+     final_merged_splits_v20_l5_rebalanced (same split each window currently
+     lives in), replacing only `transactions`, `roles`, `grouping_key`.
+     window_id/label and every other window are untouched.
 
-Out: final_merged_splits_v21_l2_flood_fixed/{train,val,test}_final_merged.json
-"""
+Out: final_merged_splits_v21_l2_flood_fixed/{train,val,test}_final_merged.json"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -54,7 +45,7 @@ def norm(h):
 
 
 def retag_roles(w):
-    """Same logic as materialize_attacker_cluster_roles.py: every tx whose
+    """Same logic as materialize_attacker_roles.py: every tx whose
     hash is in attacker_tx_all (or literally tagged) gets its role field
     set correctly; everything else 'normal'."""
     roles = w.get("roles") or {}

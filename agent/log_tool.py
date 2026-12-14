@@ -1,10 +1,10 @@
-"""L6-vs-L7 evidence tool (part of the BASELINE system, fixed before cycle 1).
-When the model says 6 or 7, fetch receipt logs of the window's txs and apply the labelers' definition:
+"""L6-vs-L7 log tool (part of the agent before the first feedback-loop cycle).
+When the model says 6 or 7, fetch receipt logs of the window's txs and apply the labelling definition:
   L7 = some tx has a liquidation event AND a DEX swap event earlier in the SAME tx
   L6 = some tx has a liquidation event, no swap before it, and an EARLIER tx in the window is an oracle update
        (AnswerUpdated log or oracle-update selector)
 Exactly one shape -> that label; none/both/missing receipts -> keep the model's answer.
-Topics copied from 2- Mining liquidation cases/phase10_atomic_sandwich_detector.py (validated on test: .925 -> .933)."""
+The event topics are those of the mining detectors (mining/)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

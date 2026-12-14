@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-only_auction_detector.py — Nouns Auction Attack Detector (Combined)
+Nouns Auction Attack Detector (Combined)
 =====================================================================
 Detects TWO distinct auction attack patterns on Nouns DAO and Lil Nouns:
 
@@ -105,12 +105,12 @@ INDEX_PROXIMITY_MAX      = 25       # tx slot gap ≤ 25 = mempool race signal
 NONROUND_GAS_THRESHOLD   = 0.05    # deviation from whole-Gwei = bot fingerprint
 
 # ── Pattern 2: Reactive overbid ───────────────────────────────
-# minBidIncrementPercentage — verified on Etherscan readProxyContract (selector 0xb296024d):
+# minBidIncrementPercentage, read on Etherscan readProxyContract (selector 0xb296024d):
 #   NounsDAO  (0x830b...): 2   (uint8)
 #   LilNouns  (0x55e0...): 5   (uint8)
 # Both use Solidity formula: lastBid + (lastBid * pct / 100), integer division.
 NOUNS_INCREMENT_PCT      = 2       # NounsDAO: 2% verified on-chain
-LIL_NOUNS_INCREMENT_PCT  = 5       # LilNouns: 5% verified on-chain + empirically confirmed
+LIL_NOUNS_INCREMENT_PCT  = 5       # LilNouns: 5% verified on-chain
                                     # across all 135 detections (0 wei deviation from 5% minimum)
 OVERBID_TOLERANCE_WEI    = 1_000   # empirically derived: all 135 bots bid exact minimum
                                     # (0 wei deviation). 1000 wei = conservative headroom.
@@ -709,7 +709,7 @@ def detect_overbids(
                 if abs(a["bid_value"] - v["bid_value"]) <= EQUAL_BID_TOLERANCE_WEI: continue
                 # R5: attacker succeeded
                 if not _succeeded(a["receipt"]): continue
-                # Fix: verify attacker actually won the auction in this block.
+                # Verify that the attacker actually won the auction in this block.
                 # If any other tx on the same nounId has a higher successful bid,
                 # we cannot identify this attacker as the frontrunner — drop.
                 higher_bid_exists = any(
@@ -779,7 +779,7 @@ def detect_overbids(
                         a["bid_value"], v["bid_value"], auction_contract)
                     if not is_match: continue
                     if not _succeeded(a["receipt"]): continue
-                    # Fix: verify attacker won — no higher successful bid in attacker's block
+                    # Verify that the attacker won — no higher successful bid in attacker's block
                     higher_bid_exists = any(
                         other["bid_value"] > a["bid_value"]
                         and other["sender"] != a["sender"]

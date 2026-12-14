@@ -1,11 +1,11 @@
 """
 resource_key_window.py
 ========================
-Unified typed resource-key window builder (all 8 attack labels).
+Typed resource-key window builder (all 8 attack labels).
 
-v6: nft_asset canonical keys (contract:token_id) via transfer logs + ABI decode
-    for reverted victims; minter→collection resolution (mining pipeline parity).
-    v5 cross-block supplements retained.
+nft_asset groups use canonical keys (contract:token_id) from transfer logs, with
+ABI decoding of the calldata for reverted victims and minter→collection
+resolution as in the mining stage.
 """
 
 from __future__ import annotations
@@ -34,18 +34,16 @@ ORACLE_MAX_WINDOW_TX = 25
 ZERO_ADDR = "0x0000000000000000000000000000000000000000"
 
 # ---------------------------------------------------------------------------
-# Containment-fix flag (off by default -- existing callers unaffected).
-# Set RKW_CONTAINMENT_V2=1 to enable:
+# RKW_CONTAINMENT_V2 (on by default; set to 0 to disable) enables:
 #   A) tip-proximity gate: a primary group survives if it has an interesting tx
-#      within RKW_TIP_SLACK blocks of the tip (not ONLY in the exact tip block).
-#      Fixes ~75% of L3 misses (mint war finishes at tip-1..tip-3) and the
-#      tip-1 oracle/attacker L6 misses. Packing still anchors nearest-to-tip.
-#   C) oracle co-pack: _pack_oracle_block stops reserving half the window for a
-#      fixed must_cap; it adaptively reserves slots for interesting "rest" txs
-#      (the exploit/attacker leg) and ranks them interesting-first.
+#      within RKW_TIP_SLACK blocks of the tip (not ONLY in the exact tip block),
+#      e.g. a mint war that finishes at tip-1..tip-3 or an oracle update at tip-1.
+#      Packing still anchors nearest-to-tip.
+#   C) oracle co-pack: _pack_oracle_block adaptively reserves slots for
+#      interesting "rest" txs (the attacker leg) and ranks them interesting-first.
 #   F) calldata_exact group: attacker-copies-victim displacement (L0) links via
 #      byte-identical calldata even across different routers / to-addresses.
-# D) lookback 3 -> 6 is caller-side (run_historical_replay / build_v6), not here.
+# The lookback is set by the caller.
 # ---------------------------------------------------------------------------
 CONTAINMENT_V2 = os.environ.get("RKW_CONTAINMENT_V2", "1") not in ("0", "false", "False")
 try:
@@ -53,8 +51,7 @@ try:
 except ValueError:
     TIP_SLACK = 3
 
-# L6 containment fix: the ground-truth oracle detector (10- Mining liquidation
-# cases/phase10_oracle_detector.py) identifies oracle updates by the Chainlink
+# L6: mining/liq_oracle_displacement.py identifies oracle updates by the Chainlink
 # AnswerUpdated LOG emitted by one of ~702 known price-feed contracts, scanning
 # up to 5 blocks back -- NOT by a single calldata selector. Recognise those
 # contracts directly so the oracle tx gets co-windowed with the liquidation.
@@ -144,7 +141,7 @@ def _near_tip_touching(
 ) -> List[str]:
     """Hashes whose block is within `slack` blocks of the tip, nearest first.
 
-    Containment-fix A: many real attacks (L3 mint wars, L6 oracle updates one
+    Many real attacks (L3 mint wars, L6 oracle updates one
     block ahead of the liquidation) complete a few blocks BEFORE the case's tip
     block, so a strict tip-block anchor discards the only group that holds both
     gold legs. This keeps the "near the tip, not arbitrary history" intent that
@@ -204,10 +201,10 @@ def _build_group_index(
         "nouns_auction": {},
         "oracle_cluster": {},
         "l2_suppression": {},
-        "nft_mint": {},        # L3 fix: contract -> {mint (attacker) + failed-victim candidate txs}
-        "to_addr": {},         # L0 fix: recipient/router/pool address grouping
-        "calldata_sel": {},    # L0 fix: attacker copies victim calldata -> same 4-byte selector
-        "calldata_exact": {},  # L0 fix F: attacker copies victim calldata byte-for-byte
+        "nft_mint": {},        # L3: contract -> {mint (attacker) + failed-victim candidate txs}
+        "to_addr": {},         # L0: recipient/router/pool address grouping
+        "calldata_sel": {},    # L0: attacker copies victim calldata -> same 4-byte selector
+        "calldata_exact": {},  # L0: attacker copies victim calldata byte-for-byte
                                # (or minus the trailing recipient word) -- links the
                                # pair even across different routers / to-addresses.
     }
@@ -305,7 +302,7 @@ def _build_group_index(
                         f"cdtrim:{inp[:-64]}", set()
                     ).add(h)
 
-        # L6: oracle detection by known price-feed address OR the legacy selector.
+        # L6: oracle detection by known price-feed address OR the oracle selector.
         if sel == ORACLE_SELECTOR or outer == f"0x{ORACLE_SELECTOR}" or to_a in KNOWN_ORACLE_ADDRS:
             blocks_with_oracle.add(bn)
             oracle_txs.add(h)
@@ -342,16 +339,12 @@ def _build_group_index(
     if oracle_txs and liq_txs:
         groups["oracle_cluster"]["oracle_x_liq_range"] = set(oracle_txs) | set(liq_txs)
 
-    # L6 fix (measured on v9 containment check: atk_recall 98.7% but full
-    # containment only 38.5% -- the attacker tx was consistently found in
-    # SOME window, just never the SAME window as the oracle update, because
-    # oracle_x_liq_range only pulls in _is_liq_tx-tagged txs and most L6
-    # attackers aren't classified as a "liquidation" call). Whenever an
-    # oracle update is present, also offer the WHOLE scanned lookback range
-    # as one candidate -- role-blank, so no gold knowledge needed; this just
-    # guarantees oracle+attacker co-occur in at least one candidate
-    # regardless of what kind of tx the attacker's is. The live packer's
-    # mandatory-first pack still trims this to max_tx at prompt time.
+    # L6: oracle_x_liq_range only pulls in _is_liq_tx-tagged txs, and most L6
+    # attackers are not recognised as a "liquidation" call. Whenever an oracle
+    # update is present, also offer the WHOLE scanned lookback range as one
+    # candidate, so that oracle and attacker co-occur in at least one candidate
+    # regardless of the attacker's tx type. The live packer's mandatory-first
+    # pack still trims this to max_tx at prompt time.
     if oracle_txs:
         groups["oracle_cluster"]["oracle_full_lookback"] = set(lean_by_h.keys())
 
@@ -387,14 +380,11 @@ def _pack_oracle_block(
     "rest" (non-oracle/liq) candidates are ranked by (block-distance from the
     nearest oracle tx, not-interesting-last, chronological) rather than pure
     chronological order. oracle_full_lookback can hand this ~1800 candidates
-    across a 6-block span; naive chronological fill grabs whichever block
-    happens first and drops the actual attacker/exploit tx, which is usually
-    a few positions away from the oracle update and IS flagged "interesting"
+    across a 6-block span; a chronological fill would take whichever block
+    comes first and drop the attacker tx, which is usually a few positions
+    away from the oracle update and IS flagged "interesting"
     (is_interesting_transaction) even though it's neither oracle- nor
-    liq-selector-tagged. Measured fix for the v9 containment check where
-    atk_recall was 98.7% but full (oracle+attacker together) containment was
-    only 38.5%.
-    """
+    liq-selector-tagged."""
     ordered = sorted(
         touch,
         key=lambda h: confidence_gate._tx_block_index_key(lean_by_h[h]),
@@ -418,24 +408,17 @@ def _pack_oracle_block(
             oracle_liq_candidates.append(h)
 
     # A frequently-updating feed can have MORE oracle/liq-tagged txs across the
-    # lookback than max_window_tx alone (measured: 178 candidates, cap 25) --
-    # if "must" fills the whole window there's no room left for the actual
-    # attacker/exploit tx (never oracle- or liq-tagged itself), which is
-    # exactly why oracle_full_lookback wasn't closing the L6 gap. Cap "must"
-    # to half the window, nearest-to-tip first, and always reserve the other
-    # half for "rest" (ranked by proximity-to-tip + is_interesting) so the
-    # exploit tx has real room to survive the truncation. (A stricter
-    # single-nearest-block variant was tried and measured WORSE in aggregate
-    # -- 65.5% vs 69.1% on the 304-case L6 check -- reverted.)
+    # lookback than max_window_tx alone (up to 178 candidates, cap 25). If "must"
+    # filled the whole window there would be no room for the attacker tx (itself
+    # never oracle- or liq-tagged). Cap "must", nearest-to-tip first, and reserve
+    # the remaining slots for "rest" (ranked by proximity-to-tip + is_interesting).
     if CONTAINMENT_V2:
-        # C) adaptive reserve: instead of a fixed must_cap = max//2, reserve
-        # exactly as many slots as there are INTERESTING non-oracle/liq txs
-        # (the exploit/attacker leg is interesting but never oracle/liq-tagged
-        # and rarely in the exact tip block), up to half the window. Then rank
-        # "rest" INTERESTING-FIRST so that leg survives even when many
-        # uninteresting txs sit chronologically closer to the tip. Measured L6
-        # miss taxonomy: 66/100 misses were "both legs grouped, truncated
-        # apart" by the old proximity-first fill.
+        # Adaptive reserve: reserve exactly as many slots as there are
+        # INTERESTING non-oracle/liq txs (the attacker leg is interesting but
+        # never oracle/liq-tagged and rarely in the exact tip block), up to
+        # half the window. Then rank "rest" INTERESTING-FIRST so that leg
+        # survives even when many uninteresting txs sit chronologically closer
+        # to the tip.
         oracle_liq_set = set(oracle_liq_candidates)
         interesting_rest = [
             h for h in ordered
@@ -480,21 +463,16 @@ def _pack_family_window(
     nft_contract_to, to_addr, calldata_sel).
 
     tcw.pack_token_group() walks OUTWARD chronologically from a single anchor
-    (interesting tx if tip-anchored, else tip-touching txs) -- on a busy
-    contract with 100+ candidates in the lookback, a failed victim tx just a
-    few blocks from the attacker's mint gets crowded out because many OTHER
-    unrelated txs on the same popular contract sit chronologically closer to
-    whichever end got anchored. Measured on the v9 containment check: L3 raw
-    co-location was already correct (both legs land in the same nft_asset
-    group via the calldata-intent decoder) but packing to max_window_tx threw
-    one of them away most of the time.
+    (interesting tx if tip-anchored, else tip-touching txs). On a busy
+    contract with 100+ candidates in the lookback, a failed victim tx a few
+    blocks from the attacker's mint would be crowded out by unrelated txs on
+    the same contract that sit closer to the anchor.
 
-    Fix: same `to` address as an "interesting" tx is treated as a strong,
-    distance-independent link (this is exactly the attacker-proxy /
-    victim-proxy relationship for a reverted same-contract mint attempt) --
-    those are kept regardless of chronological distance, THEN remaining slots
-    are filled by proximity to the nearest kept tx + interestingness.
-    """
+    Here the same `to` address as an "interesting" tx is treated as a strong,
+    distance-independent link (the attacker-proxy / victim-proxy relationship
+    for a reverted same-contract mint attempt): those are kept regardless of
+    chronological distance, THEN remaining slots are filled by proximity to
+    the nearest kept tx + interestingness."""
     interesting = set(_interesting_in_group(touch, lean_by_h))
     must: List[str] = sorted(interesting, key=lambda h: confidence_gate._tx_block_index_key(lean_by_h[h]))
 
@@ -745,10 +723,9 @@ def build_resource_key_windows(
     if CONTAINMENT_V2:
         # Pre-pass: emit EVERY group (in the pair-forming families) that has
         # >=2 interesting txs and fits comfortably in one window, BEFORE the
-        # normal loop can spend the budget on broad nft_*/sender groups. This
-        # is the fix for L3 mint pairs, L0 copycat calldata, and L6 oracle+liq
-        # that share a token -- they always live in a small tight group, they
-        # were just never getting a turn.
+        # normal loop can spend the budget on broad nft_*/sender groups. L3 mint
+        # pairs, L0 copycat calldata, and L6 oracle+liq that share a token live in
+        # such small tight groups.
         for pp_family in (
             "calldata_exact",
             "calldata_sel",

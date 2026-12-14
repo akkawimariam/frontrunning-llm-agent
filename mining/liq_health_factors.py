@@ -1,8 +1,6 @@
 """
-phase2_5_health_factor.py
+Historical health factor checker
 ═══════════════════════════════════════════════════════════════════════════════
-
-Phase 2.5 — Historical Health Factor Checker
 
 For every liquidation event in raw_events.json (Phase 1 output), query the
 borrower's health factor at block B_{i-1} using eth_call against an archive
@@ -82,43 +80,11 @@ SAVE_EVERY_N     = 200     # checkpoint + flush every N events
 
 
 
-"""
+"""Aggregate counts of the run on the study period: 55,244 events, 29,337 FRONT_RUNNING, 25,906 BACK_RUNNING, 1 UNKNOWN.
 
-here you both stats: 
-
-{
-  "total_events": 55244,
-  "already_done": 0,
-  "processed": 55244,
-  "front_running": 29337,
-  "back_running": 25906,
-  "unknown": 1,
-  "no_borrower": 0,
-  "by_protocol": {
-    "Compound_V2": {
-      "front_running": 9127,
-      "back_running": 17332,
-      "unknown": 1
-    },
-    "Aave_V1": {
-      "front_running": 2969,
-      "back_running": 610,
-      "unknown": 0
-    },
-    "Aave_V2": {
-      "front_running": 17241,
-      "back_running": 7964,
-      "unknown": 0
-    }
-  },
-  "workers": 12,
-  "requests_per_sec": 60,
-  "started_at": "2026-06-29T13:48:48.362143",
-  "completed_at": "2026-06-29T14:10:55.984970"
-}
-
-and this one: 
-"""
+  Compound V2  front 9,127   back 17,332   unknown 1
+  Aave V1      front 2,969   back 610
+  Aave V2      front 17,241  back 7,964"""
 # ─────────────────────────────────────────────────────────────
 # PROTOCOL CONTRACTS
 # ─────────────────────────────────────────────────────────────

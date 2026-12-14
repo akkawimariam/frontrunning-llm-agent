@@ -1,22 +1,19 @@
-"""Role resolver (added 9 Oct 2026).
+"""Role resolver: names the attacker / victim / profit / oracle transactions of a labelled window.
 
-Runs AFTER the label is decided (by v23 + guard rules) and never changes it. Given a window and its
-label, it names the attacker / victim / profit / oracle transactions.
+Runs AFTER the label is decided (by the model + guard rules) and never changes it.
 
-Why: v23 names the right label but often the wrong transaction (tier-2 attacker hash correct 51.7 %).
-The prompt shows each call only as length + function selector and the model was trained against one
-gold pair per case, so it picks a plausible neighbour (see methodology / FOLDER_SUMMARY 09 §3b).
+Why: the model names the right label but often the wrong transaction (tier-2 attacker hash correct 51.7 %). The prompt shows
+each call only as length + function selector and the model was trained against one gold pair per case, so it picks a
+plausible neighbour.
 
-How: for every transaction in the window, features are computed from fields the stored window already
-holds (full calldata, sender/receiver, gas price, gas used, status, block and position, token transfers).
-One gradient-boosted classifier per (label, role) scores each transaction; the highest score wins.
-Stage 1 picks the attacker; stage 2 picks the other roles with extra features relative to that attacker
-(order, same sender, same contract/function, gas, block). Trained on raft_splits_v19 TRAIN only, tuned
-on VAL, and scored on TEST once.
+How: for every transaction in the window, features are computed from fields the stored window already holds (full calldata,
+sender/receiver, gas price, gas used, status, block and position, token transfers). One gradient-boosted classifier per
+(label, role) scores each transaction; the highest score wins. Stage 1 picks the attacker; stage 2 picks the other roles with
+extra features relative to that attacker (order, same sender, same contract/function, gas, block). Trained on the TRAIN
+windows only, tuned on VAL, and scored on TEST once.
 
 Roles per label (gold schema): L0 attacker+victim, L1 attacker+victim+profit, L2 attacker,
-L3 attacker+victim, L4 attacker+victim, L5 attacker+victim, L6 attacker+oracle, L7 attacker.
-"""
+L3 attacker+victim, L4 attacker+victim, L5 attacker+victim, L6 attacker+oracle, L7 attacker."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -225,7 +222,7 @@ def training_rows(windows):
 class RoleResolver:
     def __init__(self, models=None, params=None):
         self.models = models or {}
-        # tuned on VALIDATION (tune_tags_abstain.py):
+        # tuned on VALIDATION (resolver_tune.py):
         #   tag_thr[label]        -> also tag as attacker every transaction whose attacker score >= threshold
         #                            (attacks with several attacker legs, e.g. L2 floods); the top one is always tagged
         #   abstain["label|role"] -> name no victim/profit/oracle when the best score for that role is below threshold

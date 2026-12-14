@@ -1,22 +1,17 @@
-"""Materialize the attacker-cluster tx_roles fix INTO the stored data (not just
-at target-render time). target_format.build_tx_roles() already promotes any
-transaction whose hash is in roles['attacker_tx_all'] from 'normal' to
-'attacker' when building the TRAINING TARGET -- this is correct and already
-wired into data_collator.py -- but the raw window['transactions'][i]['role']
-field on disk still shows exactly one attacker per window (see
-mev-classifier-l2-attacker-cluster-tx-roles-bug.md), which confuses any other
-code that reads tx.role directly instead of going through build_tx_roles().
+"""Write the attacker-cluster roles into the stored windows.
+target_format.build_tx_roles() promotes any transaction whose hash is in
+roles['attacker_tx_all'] from 'normal' to 'attacker' when building the training
+target; this step stores the same roles in window['transactions'][i]['role'], for
+code that reads tx.role directly.
 
-For every window (every label, not just L2 -- L0 has 88 affected windows too
-per the memory note): every transaction whose hash is in attacker_tx_all (or
-literally tagged attacker_tx/victim_tx/profit_tx/oracle_tx) gets its role
-field set correctly; every other transaction gets 'normal'. Never touches
-which transactions are IN the window, never changes the label, never changes
-counts -- only the per-transaction 'role' string.
+For every window (every label; mostly L2, but also 88 L0 windows): every
+transaction whose hash is in attacker_tx_all (or tagged
+attacker_tx/victim_tx/profit_tx/oracle_tx) gets its role; every other transaction
+gets 'normal'. Never touches which transactions are IN the window, the label or
+the counts.
 
-Builds on final_merged_splits_v11_discovery_matched (the discovery-size-matched
-data); writes final_merged_splits_v12_roles_fixed. v11 is left untouched.
-"""
+In:  final_merged_splits_v11_discovery_matched/
+Out: final_merged_splits_v12_roles_fixed/"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

@@ -1,20 +1,16 @@
 """
 live_proximity_window.py
 ========================
-Training-faithful live window construction + tip-first hot path (2026-08-26).
+Proximity window construction around the latest block (tip).
 
-Hot path (live default) — post-selector / Pass-2-strong baseline:
-  1. Tip = max block in lookback; lean bodies already in range.
-  2. Stage-1 scan tip only -- if no interesting txs, skip (no GPU).
-  3. Receipt-enrich tip survivors; discover evidence candidates.
-  4. Pass-2 lookback enrich only if tip has NO strong-kind anchors
-     (sandwich / NFT / liq / oracle). suppression_cluster alone does
-     NOT short-circuit. Still require a tip-touching anchor.
-  5. Prefer tip-touching anchors (discovery order), cap MAX_ANCHORS=6.
-  6. Expand with ±3 neighbors; cap window txs (~15).
-
-Cold path (escalation / agent_tool_loop): widen ±blocks + RAG -- not here.
-"""
+1. Tip = max block in lookback; lean bodies already in range.
+2. Stage-1 scan tip only -- if no interesting txs, skip (no GPU).
+3. Receipt-enrich tip survivors; discover evidence candidates.
+4. Pass-2 lookback enrich only if tip has NO strong-kind anchors
+   (sandwich / NFT / liq / oracle). suppression_cluster alone does
+   NOT short-circuit. Still require a tip-touching anchor.
+5. Prefer tip-touching anchors (discovery order), cap MAX_ANCHORS=6.
+6. Expand with ±3 neighbors; cap window txs (~15)."""
 
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path

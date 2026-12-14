@@ -1,16 +1,15 @@
-"""Fix CONSISTENCY_VERDICT: FAIL by equalising the per-label n_normal
-distribution across train/val/test. Trim-only (never invents txs):
+"""Equalise the per-label distribution of context (normal) transactions across
+train/val/test. Trim-only (never invents txs):
 
-  for each flagged label:
-    cap = min(p90(n_normal) over train, val, test)
-    in EVERY window of that label in EVERY split:
-      keep all role txs; among the normal txs keep the `cap` that sit
-      closest (block-distance then tx-index) to the role txs; for benign
-      (no roles) keep the `cap` with the tightest block spread around the
-      window's centre.
+for each label in FLAGGED:
+  cap = min(p90(n_normal) over train, val, test)
+  in EVERY window of that label in EVERY split:
+    keep all role txs; among the normal txs keep the `cap` that sit
+    closest (block-distance then tx-index) to the role txs; for benign
+    (no roles) keep the `cap` with the tightest block spread around the
+    window's centre.
 
-Writes the splits back in place. Re-run audit_normal_tx_consistency.py after.
-"""
+Writes the splits back in place."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

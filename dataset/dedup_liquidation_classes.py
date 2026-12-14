@@ -1,6 +1,6 @@
 """
-dedup_label6_vs_label7_attacker_hashes.py
-=========================================
+dedup_liquidation_classes.py
+============================
 Prefer Label 7 over Label 6 when the same attacker tx hash appears in both.
 
 Removes Label-6 entries whose attacker hash(es) also appear as attacker

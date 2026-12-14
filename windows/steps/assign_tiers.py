@@ -1,35 +1,23 @@
-"""Build the RAFT training/eval splits for the 2026-09-22 RAG rebuild.
+"""Assign a knowledge tier to every row of the training/validation/test splits.
 
-Replaces build_raft_dataset.py's k-NN neighbour search with content_router
-(structural routing on the window's own transactions -- no window-builder
-metadata, no embedding index, works identically on training and live data).
-Because routing needs no prior retrieval step, there is no neighbour store to
-assemble here: this script only decides, per row, which of the 4 content
-tiers it renders at during training. The actual context text is built later,
-at train time, by raft_prompt.format_prompt_routed(window, tier).
+rag/router.py selects the knowledge from the window's own transactions (no
+window-builder metadata, no embedding index; same on training and live data), so
+this script only decides, per row, which of the 4 content tiers it renders at.
+The context text is built later by prompt_builder.format_prompt_routed(window, tier).
 
-Tier meanings (content ablation, see raft_prompt.build_context_routed):
+Tier meanings (see prompt_builder.build_context_routed):
   tier 0  bare                          -- no retrieved context
   tier 1  + heuristics/definitions + disambiguation for the routed label(s)
   tier 2  + Monte Carlo heuristic weights
   tier 3  + MI / co-occurrence relationships
 
-TRAIN: genuine mix across all 4 tiers, not tier3-only -- this is what makes
-the later bare/tier1/tier2/tier3 ablation on the retrained model fair rather
-than circular (a model only ever shown tier3 would trivially score worst at
-tier0, regardless of whether context content actually helps). Keeps the
-proven 0.28 bare-dropout ratio from build_raft_dataset.py's original v18/v20
-scheme, and spreads the remaining 0.72 evenly across tier1/tier2/tier3 (0.24
-each) rather than dumping it all into tier3.
+TRAIN: a mix across all 4 tiers (28% tier 0, 24% each tier 1-3), so that the
+model sees every prompt form and the tier ablation compares forms it was trained on.
 
-VAL/TEST: tier 3 for every row (same as the original script) -- the eval
-harness overrides tier per-row via tier_override for the ablation study, so
-the stored value here is only a default/fallback, never actually read as-is
-in an ablation run.
+VAL/TEST: tier 3 for every row; the evaluation overrides the tier per row for the
+ablation study, so the stored value is only a default.
 
-Out: raft_splits_v11/{train,val,test}_raft.json (same rows + raft_tier field
-added; no raft_neighbours field -- format_prompt_routed doesn't use one).
-"""
+Out: raft_splits_v11/{train,val,test}_raft.json (same rows + raft_tier field)."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

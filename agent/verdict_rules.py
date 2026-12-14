@@ -1,25 +1,13 @@
-"""
-verdict_rules.py
-================
-Shared, validated detector verdict helpers used by escalation_lane.py
-(and available to the orchestrator path). Glue only -- no new policy.
+"""Evidence rules on a single verdict:
 
-  - gate_rag_with_bare: Family-A / invalid gate (from evaluate_model.py /
-    validate_rag_recovery.py)
-  - residual pin: predicted Insertion (1) + null profit_tx + structural
-    inconsistency -> Displacement (0) (from orchestrator.py)
-  - orphan profit pin (C, replay-validated / live shadow only):
-    predicted Insertion (1) + non-null profit_tx whose hash does NOT
-    appear in the window's transaction set -> Displacement (0).
-    Default OFF for live apply; shadow mode can log without changing
-    the verdict.
-  - Insertion swap-evidence publish bar (live, 2026-08-25):
-    predicted Insertion (1) without shared token_transfers on an
-    ordered outer-leg sandwich -> demote published verdict to benign
-    (geometry-only / opaque-bot FPs). Does not change the escalate gate.
-  - Attack evidence publish bar (extended): also demotes NFT labels 3/4
-    without ERC-721/1155 evidence; Insertion ignores synthetic 0xETH.
-"""
+  - gate_rag_with_bare: choice between the answers with and without retrieved context (Family A / invalid answers).
+  - residual pin: predicted Insertion (1) + null profit_tx + structural inconsistency -> Displacement (0).
+  - orphan profit pin: predicted Insertion (1) + non-null profit_tx whose hash does NOT appear in the window's transaction
+    set -> Displacement (0). Default OFF; shadow mode can log without changing the verdict.
+  - swap-evidence bar: predicted Insertion (1) without shared token_transfers on an ordered outer-leg sandwich -> benign.
+  - attack-evidence bar: also demotes NFT labels 3/4 without ERC-721/1155 evidence; Insertion ignores synthetic 0xETH.
+
+In the released agent feedback_layer.py decides what is published; the evidence bar runs in shadow mode only."""
 
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -114,11 +102,7 @@ def window_tx_hashes(window: Optional[dict]) -> Set[str]:
 
 
 def gate_rag_with_bare(bare_parsed, rag_parsed, rag_valid):
-    """Family-A / invalid gate. Returns (chosen_parsed, reason).
-
-    Copied from evaluate_model.py / validate_rag_recovery.py -- do not
-    re-approximate.
-    """
+    """Choice between the answers with and without retrieved context (Family A / invalid). Returns (chosen_parsed, reason)."""
     if not rag_valid or rag_parsed is None or rag_parsed.get("label") is None:
         return bare_parsed, "rag_invalid_use_bare"
     if bare_parsed is None or bare_parsed.get("label") is None:
@@ -132,8 +116,7 @@ def gate_rag_with_bare(bare_parsed, rag_parsed, rag_valid):
 
 def is_insertion_missing_profit(classify_result) -> bool:
     """Residual detection case: label 1 + null profit_tx + structural
-    inconsistency. Verbatim logic from orchestrator._is_insertion_missing_profit.
-    """
+    inconsistency."""
     if not isinstance(classify_result, dict):
         return False
     consistency = classify_result.get("structural_consistency") or {}

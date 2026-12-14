@@ -1,22 +1,17 @@
-"""Fold the mined benign hard negatives (liquidation/mint/auction) into the
-final dataset. Run ONCE all three mining categories are confirmed complete.
+"""Fold the mined benign near-misses (liquidation/mint/auction) into the dataset.
+Run once all three mining categories are complete.
 
-- Assigns each new window to train/val/test proportionally, matching the
-  CURRENT split-size ratios exactly (so the overall train/val/test balance
-  fixed earlier -- L7, L2 pattern, window-size -- isn't disturbed).
-- Every mined window already has a real, unique grouping_key (its own
-  block range), so no leakage-safety filtering is needed here (that was
-  already done at mining time against the pre-merge dataset).
-- Writes final_merged_splits_v16_with_hardnegs/, then reports the full
-  label distribution + sub-pattern + block-span checks against it so
-  nothing regressed before training launches.
+- Assigns each new window to train/val/test proportionally to the current
+  split-size ratios, so the overall train/val/test balance isn't disturbed.
+- Every mined window has a unique grouping_key (its own block range), so no
+  leakage filtering is needed here (done at mining time).
+- Prints the split sizes before and after.
 
 In:  final_merged_splits_v15_size_rebalanced/{train,val,test}_final_merged.json
      benign_hardneg_liquidation_v2.jsonl
      benign_hardneg_mint_only.jsonl
      benign_hardneg_auction_only.jsonl
-Out: final_merged_splits_v16_with_hardnegs/{train,val,test}_final_merged.json
-"""
+Out: final_merged_splits_v16_with_hardnegs/{train,val,test}_final_merged.json"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -61,8 +56,7 @@ def main():
         return
 
     rng.shuffle(mined)
-    # deterministic proportional assignment (largest-remainder, same method
-    # used throughout this session's rebalancing work)
+    # deterministic proportional assignment (largest-remainder)
     raw = {s: ratio[s] * len(mined) for s in rows}
     floor = {s: int(raw[s]) for s in rows}
     remainder = len(mined) - sum(floor.values())

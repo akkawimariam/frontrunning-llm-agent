@@ -1,7 +1,4 @@
-"""
-build_bench.py -- CPU-only stage of the per-block latency simulation.
-
-Replays a recording tip by tip (same order as recorded, same rolling caches
+"""CPU stage of the per-block latency measurement: replays a recording tip by tip (same order as recorded, same rolling caches
 as live) under several network conditions and times, per tip:
   build_wall_s      wall time of build_windows_for_range (RPC + window build)
   rpc_sum_s         sum of recorded latency of the calls served (not wall: calls overlap)
@@ -9,13 +6,11 @@ as live) under several network conditions and times, per tip:
 
 Conditions:
   comms_free  : latency_scale 0, rate limiter off  -> pure compute of the build
-  as_recorded : latency_scale 1, production 80 req/s limiter
-  bad_network : latency_scale 2, production limiter
-Also dumps the NEW windows of every tip to <name>.windows.jsonl for the GPU
-(verdict) stage, so the model stage is timed on exactly these windows.
+  as_recorded : latency_scale 1, 80 req/s limiter
+  bad_network : latency_scale 2, 80 req/s limiter
+Also dumps the NEW windows of every tip to <name>.windows.jsonl for the GPU (verdict) stage.
 
-GPU-free. Usage:  python latency_sim/build_bench.py --name recent_a
-"""
+usage: python agent/record_blocks.py --name recent_a      (no GPU)"""
 
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path

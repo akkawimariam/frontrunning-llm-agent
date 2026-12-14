@@ -1,24 +1,19 @@
-"""Retrain data-prep: make gold_guided / manual_fallback windows look like what
-honest 'discovered' construction (the same code path live/replay uses) actually
-produces for that label, instead of padding them out to the wider forced-tier cap.
+"""Trim gold_guided / manual_fallback windows to the size that label-blind
+'discovered' construction (the path live/replay uses) produces for that label.
 
-Every window in train/val/test is matched back to its ORIGINAL build_v6_windows.py
-construction tier (discovered / gold_guided / manual_fallback) via transaction-hash
-overlap against the raw checkpoint (v6_windows.jsonl). For each label, the target
-context-transaction count is the MEDIAN n_normal among that label's CURRENT
-'discovered'-tier windows (i.e. measured on today's dataset, after any earlier
-per-label trimming, not the raw pre-trim sizes). Every gold_guided/manual_fallback
-window of that label is then trimmed toward that target: role transactions
+Every window in train/val/test is matched back to its construction tier in
+build_case_windows.py (discovered / gold_guided / manual_fallback) via
+transaction-hash overlap with v6_windows.jsonl. For each label, the target
+context-transaction count is the MEDIAN n_normal among that label's
+'discovered' windows in the current splits. Every gold_guided/manual_fallback
+window of that label is trimmed toward that target: role transactions
 (attacker/victim/profit/oracle, incl. attacker_tx_all cluster hashes) are NEVER
-removed; among the remaining "normal" transactions, the ones kept are those
-closest to the role transactions by (block-distance, tx-index) -- the same
-selection rule normalize_v7_normal_txs.py already uses, for consistency.
-'discovered'-tier windows themselves are left untouched (they ARE the target).
-Windows that can't be confidently matched to a tier (hash overlap < 2) are left
-untouched and counted separately -- never guessed at.
+removed; among the "normal" transactions, the ones kept are those closest to the
+role transactions by (block-distance, tx-index).
+'discovered' windows are left untouched (they ARE the target). Windows that can't
+be matched to a tier (hash overlap < 2) are left untouched and counted separately.
 
-Writes a NEW split directory (does not touch final_merged_splits_v10).
-"""
+Writes a NEW split directory (does not touch final_merged_splits_v10)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -127,7 +122,7 @@ for s in ("train", "val", "test"):
             continue
         role, normal = split_role_normal(w)
         if len(normal) <= target:
-            continue  # already at or below the honest-discovery size -- leave it
+            continue  # already at or below the discovered size -- leave it
         if role:
             anchors = [bn_int(t.get("blockNumber")) for t in role if t.get("blockNumber") is not None]
             actr = statistics.mean(anchors) if anchors else 0

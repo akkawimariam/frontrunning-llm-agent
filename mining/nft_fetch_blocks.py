@@ -1,19 +1,17 @@
 """
-Script 2 — Block Fetcher (Google RPC version) – WITH ADJACENT BLOCKS
+Script 2 — NFT Block Fetcher, with adjacent blocks
 ========================================================================
 Reads candidate block lists from Script 1.
-Fetches raw block data and receipts via Google Blockchain RPC.
-PHASE 1: Fetch candidate BUY and MINT blocks (existing behaviour)
-PHASE 2: Fetch adjacent temporal window blocks for BUY candidates (new)
+Fetches raw block data and receipts via JSON-RPC.
+PHASE 1: Fetch candidate BUY and MINT blocks
+PHASE 2: Fetch adjacent temporal window blocks for BUY candidates
 
 If you get HTTP 401:
   - Your API key is invalid, expired, or not authorized for this endpoint.
   - Go to Google Cloud Console → APIs & Services → Credentials.
   - Create a new API key or ensure the existing key has the
     "Blockchain Node Engine API" enabled.
-  - Replace the key in RPC_URL below.
-
-All other logic unchanged.
+    - Put the new endpoint (with its key) in ETH_RPC_URL.
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -56,7 +54,7 @@ BLOCKS_PUNKS_DIR   = os.path.join(OUTPUT_DIR, "blocks", "punks")
 BLOCKS_AUCTION_DIR = os.path.join(OUTPUT_DIR, "blocks", "auction")
 CHECKPOINT_FILE    = os.path.join(OUTPUT_DIR, "checkpoint.json")
 FAILED_BLOCKS_FILE = os.path.join(OUTPUT_DIR, "failed_blocks.json")
-CHECKPOINT_ADJACENT_FILE         = os.path.join(OUTPUT_DIR, "checkpoint_adjacent.json")   # new
+CHECKPOINT_ADJACENT_FILE         = os.path.join(OUTPUT_DIR, "checkpoint_adjacent.json")
 CHECKPOINT_ADJACENT_MINT_FILE    = os.path.join(OUTPUT_DIR, "checkpoint_adjacent_mint.json")
 CHECKPOINT_ADJACENT_AUCTION_FILE = os.path.join(OUTPUT_DIR, "checkpoint_adjacent_auction.json")
 STATS_FILE      = os.path.join(OUTPUT_DIR, "s2_stats.json")
@@ -74,29 +72,21 @@ RETRY_MAX_DELAY  = 60.0
 # ─────────────────────────────────────────────────────────────
 # KNOWN NFT CONTRACTS (pre-filter)
 # ─────────────────────────────────────────────────────────────
-# AUTHORITATIVE marketplace list — must be identical across Phase 1, Phase 2, Phase 3.
-# FIX: Phase 2 previously only had 7 entries, missing Wyvern v1, Seaport 1.3/1.4/1.5,
-# and X2Y2 v1/v2. Blocks whose only relevant transactions targeted those missing
-# contracts were silently skipped by _count_relevant_txs(), creating gaps in
-# blocks/buy/ that Phase 3 would see as missing_attacker_blocks (false negatives).
-# AUTHORITATIVE marketplace list — verified on Etherscan and OpenSea canonical deployment docs.
-# Consistent across Phase 1, Phase 2, Phase 3.
+# Marketplace list: must be identical in nft_collect_events.py, here and in the detectors. Blocks whose
+# relevant transactions target a contract missing from this list would be skipped by
+# _count_relevant_txs(). Source: Etherscan and OpenSea canonical deployment docs.
 # Seaport versions: 1.1–1.5 only. 1.6 excluded (deployed post study range block 15,537,394).
-# X2Y2: single exchange contract only (0x74312363...eed3 verified via X2Y2 deployer on Etherscan).
-#   Previous 0xd112466... was unverified and removed.
-# Seaport 1.2: restored — canonical deployment confirmed via OpenSea docs.
-# Seaport 1.3: address corrected from 0x0000000000000068... (that was Seaport 1.6) to
-#              0x0000000000000ad24e80... (confirmed via OpenSea canonical deployment table).
+# X2Y2: single exchange contract only.
 NFT_MARKETPLACES = {
     "0x7be8076f4ea4a4ad08075c2508e481d6c946d12b",  # OpenSea Wyvern v1
     "0x7f268357a8c2552623316e2562d90e642bb538e5",  # OpenSea Wyvern v2
     "0x00000000006c3852cbef3e08e8df289169ede581",  # OpenSea Seaport 1.1
     "0x00000000000006c7676171937c444f6bde3d6282",  # OpenSea Seaport 1.2
-    "0x0000000000000ad24e80fd803c6ac37206a45f15",  # OpenSea Seaport 1.3  [FIX: was wrong addr]
+    "0x0000000000000ad24e80fd803c6ac37206a45f15",  # OpenSea Seaport 1.3
     "0x00000000000001ad428e4906ae43d8f9852d0dd6",  # OpenSea Seaport 1.4
     "0x00000000000000adc04c56bf30ac9d3c0aaf14dc",  # OpenSea Seaport 1.5
     "0x59728544b08ab483533076417fbbb2fd0b17ce3a",  # LooksRare Exchange v1
-    "0x74312363e45dcaba76c59ec49a7aa8a65a67eed3",  # X2Y2 Exchange        [FIX: corrected address]
+    "0x74312363e45dcaba76c59ec49a7aa8a65a67eed3",  # X2Y2 Exchange
     "0xb47e3cd837ddf8e4c57f05d70ab865de6e193bbb",  # CryptoPunks Native marketplace
     "0x830bd73e4184cef73443c15111a1df14e495c706",  # Nouns Auction House proxy
     "0x55e0f7a3bb39a28bd7bcc458e04b3cf00ad3219e",  # Lil Nouns Auction House proxy
@@ -212,7 +202,7 @@ class RpcClient:
                         "\n" + "=" * 60 + "\n"
                         "RPC AUTHENTICATION FAILED (HTTP 401)\n"
                         "Your Google Blockchain RPC API key is invalid or not authorized.\n"
-                        "Fix: Update the API key in RPC_URL inside the script.\n"
+                        "Update the API key of your endpoint.\n"
                         "How to get a valid key:\n"
                         "  1. Go to Google Cloud Console\n"
                         "  2. Enable 'Blockchain Node Engine API'\n"
@@ -262,7 +252,7 @@ class RpcClient:
             return []
 
 # ─────────────────────────────────────────────────────────────
-# UTILITIES (unchanged)
+# UTILITIES
 # ─────────────────────────────────────────────────────────────
 def _hex_to_int(val: Any) -> int:
     if val is None or val in ("", "0x"):
@@ -308,7 +298,7 @@ def _atomic_write(path: str, data: Any):
         raise e
 
 # ─────────────────────────────────────────────────────────────
-# PRE-FILTER (unchanged except threshold is now 1)
+# PRE-FILTER (threshold 1)
 # ─────────────────────────────────────────────────────────────
 def _count_relevant_txs(txs: List[Dict], scan_type: str) -> int:
     targets = _all_nft_targets(scan_type)
@@ -406,7 +396,7 @@ def fetch_block(block_number: int,
     return path
 
 # ─────────────────────────────────────────────────────────────
-# CHECKPOINT (candidate blocks, unchanged)
+# CHECKPOINT (candidate blocks)
 # ─────────────────────────────────────────────────────────────
 class Checkpoint:
     def __init__(self, path: str):
@@ -542,7 +532,7 @@ class FailedBlocks:
             return len(self._d)
 
 # ─────────────────────────────────────────────────────────────
-# CHECKPOINT FOR ADJACENT BLOCKS (new)
+# CHECKPOINT FOR ADJACENT BLOCKS
 # ─────────────────────────────────────────────────────────────
 class AdjacentCheckpoint:
     def __init__(self, path: str):
@@ -606,7 +596,7 @@ class AdjacentCheckpoint:
             )
 
 # ─────────────────────────────────────────────────────────────
-# STATS (unchanged + new adjacent stats)
+# STATS
 # ─────────────────────────────────────────────────────────────
 class Stats:
     def __init__(self):
@@ -973,21 +963,15 @@ def detect_missing_candidate_blocks(
         scan_type: str,
         checkpoint: "Checkpoint",
 ) -> list:
-    """
-    Cross-reference the Phase 1 candidate block list against what is
+    """Cross-reference the Phase 1 candidate block list against what is
     actually present on disk in the blocks/<scan_type>/ directory.
 
     Returns a list of (block_number, scan_type, collections) jobs for
-    blocks that are in the candidate list but have no file on disk.
-
-    This catches blocks that were silently skipped by a previous run of
-    Phase 2 due to the narrower NFT_MARKETPLACES list (Fix 5a): those
-    blocks were filtered out by _count_relevant_txs() and never saved,
-    but were never recorded as failed either — they simply have no file.
+    blocks that are in the candidate list but have no file on disk, e.g.
+    blocks skipped by _count_relevant_txs() and not recorded as failed.
 
     Safe to call on every run — if all files are present, the returned
-    list is empty and nothing is fetched.
-    """
+    list is empty and nothing is fetched."""
     missing = []
     for bn, meta in candidates.items():
         path = _block_path(bn, scan_type)
@@ -1056,10 +1040,8 @@ def run(auction_only: bool = False):
         log.info(f"BUY checkpoint done count: {checkpoint.done_count:,}")
         jobs_buy = _build_candidate_jobs(buy_candidates, "BUY", checkpoint)
 
-        # GAP FILL: detect BUY candidate blocks missing from disk due to
-        # the previously narrower NFT_MARKETPLACES list (Fix 5a).
-        # Blocks only containing Wyvern v1, Seaport 1.3/1.4/1.5, or X2Y2
-        # transactions were silently filtered out — not failed, just absent.
+        # GAP FILL: detect BUY candidate blocks missing from disk
+        # (skipped by the pre-filter — not failed, just absent).
         gap_buy = detect_missing_candidate_blocks(buy_candidates, "BUY", checkpoint)
         gap_buy_bns = {j[0] for j in gap_buy}
         jobs_buy_gap = list(gap_buy)

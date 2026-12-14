@@ -1,39 +1,30 @@
 #!/usr/bin/env python3
-"""Build v6 training windows: every case (train+val+test, all 8 labels +
-benign) run through the SAME live pipeline replay/live uses, so training and
-serving finally share one window-construction path.
+"""Rebuild every case (train+val+test, all 8 labels + benign) with the SAME
+window construction that replay and the live agent use, so that training and
+serving share one path.
 
 Per case, tiered (each tier only runs if the previous one fails):
-  1. discovered     -- honest live discovery (build_resource_key_windows +
-                        containment_hit), exactly what replay does. Used
-                        whenever it works (~70-100% of cases for most labels).
+  1. discovered     -- label-blind discovery (build_resource_key_windows +
+                        containment_hit), exactly what replay does.
   2. gold_guided     -- when discovery finds the right RAW GROUP but the
-                        generic packer would drop a leg, force both/all gold
-                        legs into the packed window (same real transactions,
-                        no fabrication -- just skips the truncation heuristic
-                        that we measured drops legs on dense candidate pools).
+                        generic packer would drop a leg, force all gold
+                        legs into the packed window (same real transactions).
   3. widen_lookback  -- if legs aren't co-located at all in the base lookback,
                         retry group discovery with a larger block range
                         (3 -> 6 -> 10 -> 15).
-  4. manual_fallback -- last resort (should be rare): fetch the exact gold
-                        tx hashes directly + pad with real neighboring txs
-                        from the same blocks. Still 100% real data, just
-                        assembled without relying on the grouping heuristics.
+  4. manual_fallback -- last resort: fetch the exact gold tx hashes directly
+                        + pad with real neighboring txs from the same blocks.
 
-Benign windows for each case's tip are ALSO mined for free: any OTHER
-candidate window from the same tip that does NOT contain the gold legs
-becomes a benign hard-negative sibling (capped per case).
+Benign sibling windows: any OTHER candidate window from the same tip that does
+NOT contain the gold legs becomes a benign hard-negative (capped per case).
 
-Output: resumable JSONL, one line per built window (+ sibling benigns),
-in the same schema as final_merged_splits_v5p (label, roles, grouping_key,
-transactions[with role tags]). Checkpoints every case; safe to Ctrl-C/resume.
+Output: resumable JSONL, one line per built window (+ sibling benigns), with
+label, roles, grouping_key and transactions[with role tags]. Checkpoints every
+case; safe to Ctrl-C/resume.
 
-RPC-only, 16 workers throughout (same concurrency proven stable all
-session). Retries with the same chain_tool rate-limit/backoff used
-everywhere else. NEVER raises out of a per-case worker -- any exception is
-caught, logged, and the case is marked failed so one bad case can't kill an
-8-hour run.
-"""
+RPC-only, 16 workers, with chain_tool's rate-limit/backoff. NEVER raises out of
+a per-case worker -- any exception is caught, logged, and the case is marked
+failed."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -117,18 +108,11 @@ def load_cases(splits_dir: Path):
             tip = max(bns)
             roles = w.get("roles") or {}
             need = {k: norm(roles.get(k)) for k in ROLE_KEYS if roles.get(k)}
-            # 2026-09-22 fix: attacker_tx_all (the full flood, L2's real
-            # signature) was never in `need`, so containment_hit / gold_guided
-            # only ever guaranteed the SINGLE attacker_tx hash survived
-            # packing -- every other real flood transaction was at the mercy
-            # of the generic packer, which measurably dropped some or all of
-            # it in 19.4% of L2 cases (94.5% within the gold_guided tier
-            # specifically, since _pack_with_forced_legs only force-keeps
-            # what's in need_hashes). Folding attacker_tx_all into need makes
-            # containment_hit correctly reject an incomplete window and makes
-            # gold_guided's forced-leg packer force in the WHOLE flood, not
-            # just one leg. Harmless no-op for every other label (only L2
-            # populates attacker_tx_all in practice).
+            # attacker_tx_all (the full flood, L2's signature) is part of `need`:
+            # containment_hit then rejects a window with an incomplete flood, and
+            # gold_guided's forced-leg packer forces in the WHOLE flood, not just
+            # one leg. No-op for every other label (only L2 populates
+            # attacker_tx_all in practice).
             for i, h in enumerate(roles.get("attacker_tx_all") or []):
                 hn = norm(h)
                 if hn:
@@ -231,15 +215,13 @@ def build_one(case):
     need_hashes = set(case["need"].values())
 
     if not need_hashes:
-        # benign: no gold legs to guarantee -- try honest discovery first
+        # benign: no gold legs to guarantee -- try label-blind discovery first
         # (whatever family finds it), but many benign examples predate the
         # DeFi/NFT/oracle infrastructure the resource-key families detect
-        # (pre-2018 blocks -> build_resource_key_windows legitimately finds
-        # ZERO families, there's nothing protocol-specific to group). Fall
-        # back to "just the real transactions in this block, chronological"
-        # -- a benign window doesn't need to match an attack-family pattern,
-        # it needs to be real chain activity with nothing attack-related in
-        # it, which this guarantees for ANY era.
+        # (pre-2018 blocks: no family applies). Fall back to the real
+        # transactions of this block in chronological order: a benign window
+        # needs to be real chain activity with nothing attack-related in it,
+        # not to match an attack-family pattern.
         for attempt in range(3):
             try:
                 start = max(0, tip - 3 + 1)
@@ -291,7 +273,7 @@ def build_one(case):
                 blks, tip_first=True, max_window_tx=MAX_WINDOW_TX
             )
 
-            # tier 1: honest discovery
+            # tier 1: label-blind discovery
             hit, matched_w, matched_hashes = rr.containment_hit(windows, "roles", need_hashes)
             if hit and matched_w is not None:
                 lw = dict(matched_w)
@@ -422,9 +404,8 @@ def main():
                     continue
                 try:
                     r = json.loads(line)
-                    # failed cases are NOT considered done -- retry them on
-                    # resume (fixes a bug where a transient RPC failure would
-                    # permanently drop a case from the dataset).
+                    # failed cases are NOT considered done -- retry them on resume,
+                    # so that a transient RPC failure does not drop a case.
                     if r.get("status") == "failed":
                         n_prev_failed += 1
                         continue

@@ -1,25 +1,21 @@
-"""Rebalance window-size (n_tx) SHAPE across train/val/test, per label
-(2026-09-22 consistency-check fix, follow-up to the L7 and L2 fixes).
+"""Rebalance window-size (n_tx) SHAPE across train/val/test, per label.
 
-Found (check_subpattern_balance.py): several labels' n_tx bucket composition
-differs sharply by split -- worst is L5 (train 37% of windows sized 1-3 vs
-0% in test), also L1/L3/L4/benign/L2-residual at 3-11pp. Same root cause
-family as the L2 attacker_tx-pattern confound: different splits apparently
-drew from different construction-source mixes for the same label.
+Before this step the n_tx bucket composition of several labels differs by split
+(L5: 37% of train windows have 1-3 transactions vs 0% in test; L1/L3/L4/benign/L2
+differ by 3-11 pp).
 
-Fix: a general N-bucket version of the L2 fix. For each label, compute the
-GLOBAL bucket-share (train+val+test combined), then greedily swap windows
-between splits -- always a same-label window for a same-label window, never
-touching any other label, never moving a window whose grouping_key is not a
-GLOBAL SINGLETON (so no existing cluster is ever split and no new
-cross-split leak is created) -- until each split's bucket composition is
-within ~1 window of the global share, or no more safe moves are available.
+Method: for each label, compute the GLOBAL bucket-share (train+val+test
+combined), then greedily swap windows between splits -- always a same-label
+window for a same-label window, never moving a window whose grouping_key is not a
+GLOBAL SINGLETON (so no existing cluster is ever split and no new cross-split
+leak is created) -- until each split's bucket composition is within ~1 window of
+the global share, or no more safe moves are available.
 
-Buckets: 1-3 / 4-7 / 8-12 / 13+ transactions (same as check_subpattern_balance.py).
+Buckets: 1-3 / 4-7 / 8-12 / 13+ transactions.
 
-In:  final_merged_splits_v14_l2_pattern_rebalanced/{train,val,test}_final_merged.json
-Out: final_merged_splits_v15_size_rebalanced/{train,val,test}_final_merged.json
-"""
+First pass, all labels:  final_merged_splits_v14_l2_pattern_rebalanced -> final_merged_splits_v15_size_rebalanced
+Second pass, label 0 after trim_l0 (as set below):
+                         final_merged_splits_v16_l0_trimmed -> final_merged_splits_v17_l0_resized"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -33,7 +29,7 @@ SRC = HERE / "final_merged_splits_v16_l0_trimmed"
 OUT = HERE / "final_merged_splits_v17_l0_resized"
 SEED = 17
 SPLITS = ("train", "val", "test")
-LABELS_TO_FIX = ["0"]  # 2026-09-22: post-trim re-tighten only, other labels already fixed
+LABELS_TO_FIX = ["0"]  # second pass, after trim_l0: label 0 only (first pass: all labels)
 
 
 def gk(w):

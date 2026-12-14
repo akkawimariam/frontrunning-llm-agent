@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-phase3_mint_sniper_detector.py — Standalone NFT Mint Sniping Detector
+Standalone NFT Mint Sniping Detector
 ======================================================================
 Detects mint sniping attacks using Phase 1 mint events + Phase 2 mint blocks.
 
@@ -10,20 +10,14 @@ WHAT IS MINT SNIPING:
   first (same block), OR submits slightly before the victim in the same block
   window (N+0 to N+3).
 
-WHY METHOD B DETECTED 0 MINT SNIPES:
-  Method B's mint pipeline required attacker transactions to target a known
-  NFT_MARKETPLACE (OpenSea, LooksRare, etc.) — but mint transactions go
-  directly to the NFT contract itself, not a marketplace. Every mint transfer
-  hit the `transfers_no_marketplace` gate and was silently discarded.
-
-THIS SCRIPT FIXES THAT:
+METHOD (mint transactions go directly to the NFT contract, not to a marketplace):
   - Uses Phase 1 raw_events_mint.json (117,846 mint events) as the index
   - Uses Phase 2 blocks/mint/ directory (4,896 blocks) for block data
   - Attacker = address that successfully minted (Transfer from zero address)
   - Victim   = address that called mint() in the same or N+1..N+3 blocks
                but whose transaction FAILED (status=0)
   - Both attacker and victim must call the NFT contract directly (not marketplace)
-  - Gas ordering: attacker effective gas > victim gas × MIN_GAS_RATIO
+  - Gas ordering: attacker effective gas >= victim gas
 
 DETECTION LOGIC:
   Step 1: Build mint index from Phase 1 — (contract, block) → successful mints
@@ -36,7 +30,7 @@ DETECTION LOGIC:
                                    OR attacker block < victim block (cross-block)
       - victim_failed            : victim tx status == 0
       - both_target_nft_contract : both tx.to == same NFT collection contract
-      - gas_ordering_confirmed   : attacker gas > victim gas × 1.05
+      - gas_ordering_confirmed   : attacker gas >= victim gas
     SUPPORTING (scored, improve tier):
       - same_block               : same block = higher confidence
       - attacker_received_nft    : Transfer log confirms attacker got token
@@ -56,9 +50,9 @@ OUTPUT:
   mint_sniper.log
 
 USAGE:
-  py phase3_mint_sniper_detector.py
-  py phase3_mint_sniper_detector.py --reset
-  py phase3_mint_sniper_detector.py --limit 500    # test on first N mint blocks
+    py mining/nft_mint_sniping.py
+    py mining/nft_mint_sniping.py --reset
+    py mining/nft_mint_sniping.py --limit 500    # test on first N mint blocks
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -102,9 +96,9 @@ CHECKPOINT_FILE  = os.path.join(OUTPUT_DIR, "mint_sniper_checkpoint.json")
 LOG_FILE         = os.path.join(OUTPUT_DIR, "mint_sniper.log")
 
 # Detection thresholds
-MIN_GAS_RATIO         = 1.0    # kept for reference only — gas check now uses >= directly
+MIN_GAS_RATIO         = 1.0    # logged only; the gas check uses >= directly
 VICTIM_WINDOW_BLOCKS  = 3     # N+0 to N+3 (paper H3); the mined dataset contains gaps of 0-3 blocks
-MAX_VICTIMS_PER_BLOCK = 5      # raised from 1: gas war mints can have many simultaneous victims
+MAX_VICTIMS_PER_BLOCK = 5      # gas war mints can have many simultaneous victims
 
 # Mint windows per collection (from Phase 1 MINT_RANGES_PER_COLLECTION)
 # The detector uses the Phase 1 mint index which already scopes to these windows.
@@ -133,7 +127,7 @@ PROGRESS_EVERY    = 200
 GC_EVERY          = 500
 
 # ============================================================
-# CONTRACT ADDRESSES — copied verbatim from Method B
+# CONTRACT ADDRESSES (same as in nft_buy_displacement.py)
 # ============================================================
 NFT_COLLECTIONS: Set[str] = {
     "0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d",  # BAYC
@@ -194,7 +188,7 @@ MINT_SELECTORS: Set[str] = {
     # Structurally incompatible with mempool-displacement detection.
     # See methodology note in paper.
 
-    # ArtBlocks legacy minters — confirmed from actual tx data in our output
+    # ArtBlocks legacy minters — seen in the mined transactions
     # Minter contracts: 0xAA6EBab3... and 0x0E8BD866...
     # (confirmed from ArtBlocks GitHub: github.com/Amazastrophic/artblocks-contracts)
     "efef39a1",  # purchase(uint256) on legacy ArtBlocks minter contracts
@@ -694,7 +688,7 @@ def verify_mint_pair(
         "victim_called_mint":   victim_called_mint,
         "attacker_called_mint": attacker_called_mint,
         "gas_premium_large":    gas_large,
-        "victim_succeeded":     not victim_failed,  # NEW: signals price gouging
+        "victim_succeeded":     not victim_failed,  # signals price gouging
     }
     support_score = sum(1 for v in supporting.values() if v)
 
@@ -715,7 +709,7 @@ def verify_mint_pair(
     return {
         "label":            3,
         "attack_type":      "NFT_MINT_SNIPING",
-        "attack_subtype":   attack_subtype,  # NEW field
+        "attack_subtype":   attack_subtype,
         "detection_tier":   tier,
         "is_cross_block":   is_cross,
         "attacker":         a_addr,

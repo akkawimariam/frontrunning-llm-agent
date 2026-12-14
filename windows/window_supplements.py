@@ -4,7 +4,7 @@ window_supplements.py
 Label-family window supplements for hybrid builder (L0/L2/L3/L4/L5/benign).
 
 Each builder emits additional cap-15 windows without replacing proximity
-or token_centric v3 paths.
+or token_centric paths.
 """
 
 from __future__ import annotations
@@ -944,7 +944,7 @@ def build_oracle_liq_pair_windows(
     tip_first: bool = True,
     max_windows: int = 24,
 ) -> List[Dict]:
-    """L6: one window per (oracle, liquidator) same-block pair — one-to-many fix."""
+    """L6: one window per (oracle, liquidator) same-block pair (one-to-many)."""
     tip = _tip_bn(block_range_results)
     if tip is None:
         return []

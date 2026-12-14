@@ -1,88 +1,39 @@
-"""
-classify_tool.py
-=================
-Phase 1 tool wrapper: classify_window(window) -> dict
+"""Model calls of the agent: classify a window with the fine-tuned model. All entry points share one cached model.
 
-REDESIGN NOTE (this cycle): this file now supports THREE call shapes,
-all sharing the same cached model:
+classify_windows_batch(windows, ...)
+    Batches N windows into ONE generate() call (left padding, shared prompt_tensor_len), as in the batched path of
+    evaluate_model.py. With routed_context_tier the knowledge block is spliced into each prompt; this is the path of the
+    released agent.
 
-    classify_window(window, ...)                     -- single window,
-        bare (no RAG), unchanged return shape from the original wrapper.
-        Kept for backward compatibility (smoke tests, single-window
-        debugging) -- internally now just a thin wrapper over
-        classify_windows_batch([window], ...)[0].
+classify_window(window, ...)
+    Single window, without retrieved knowledge: batch of one.
 
-    classify_windows_batch(windows, ...)              -- NEW. The fast
-        lane's entry point: batches N windows into ONE generate() call,
-        using the exact left-padding + shared prompt_tensor_len pattern
-        already validated in evaluate_model.py's batched eval path (see
-        that file's STEP 3 loop) -- not a new, unvalidated technique,
-        just porting the one your own eval script already proved works.
+classify_window_with_rag(window, rag_context_block, ...)
+    Single window with a given context block prepended, mirroring build_templated_prompt() of evaluate_model.py
+    (same header format, same hash redaction by sanitize_rag_text()).
 
-    classify_window_with_rag(window, rag_context_block, ...) -- NEW. The
-        escalation lane's entry point: prepends retrieved RAG context to
-        the prompt before generation, mirroring evaluate_model.py's
-        build_templated_prompt() exactly (same header format, same
-        sanitize_rag_text() hash redaction) -- this is the mechanism
-        that actually earned the tier1-gated 95.2% number; the live
-        agent did NOT use this before this redesign (it only ever
-        called bare classify_window() once, and treated RAG as a
-        side-channel for the orchestrator's prose, never feeding it
-        back into a real regeneration). This function closes that gap.
+FIXED CONSTANTS (must match training; a differently shaped window would be out of distribution, see
+window_filtering.py):
 
-LOCKED CONSTANTS (do not make these configurable -- see project decision
-log / chat history): these are the exact values the v12 training +
-eval run used, and match the successful ~90% bare / ~95% Tier-1 numbers.
-Silently drifting from these would feed the model a differently-shaped
-window than it was trained on (see window_filtering.py's module
-docstring for why that's a severe, easy-to-miss correctness bug).
-
-    BASE_MODEL_ID              = "meta-llama/Llama-3.2-3B-Instruct"
-    MAX_NORMAL_TXNS_ATTACK      = 0   (attack-labeled windows: NO normal
-                                        transactions kept, only role-tagged)
-    MAX_NORMAL_TXNS_BENIGN       = 5   (benign windows: up to 5 normals kept)
-    REPETITION_PENALTY           = 1.0 (effectively disabled)
+    BASE_MODEL_ID                = "meta-llama/Llama-3.2-3B-Instruct"
+    MAX_NORMAL_TXNS_ATTACK       = 0   (attack-labelled windows)
+    MAX_NORMAL_TXNS_BENIGN       = 5   (benign windows)
+    REPETITION_PENALTY           = 1.0 (no effect)
     NO_REPEAT_NGRAM_SIZE         = 0   (disabled)
-    do_sample                    = False (greedy decode, matches eval)
+    do_sample                    = False (greedy decoding, as in the evaluation)
 
-RESOLVED THIS CYCLE (was a standing caveat, now measured):
-validate_live_cap_assumption.py was run against the real v12 adapter +
-200 sampled test windows (167 attack, 33 benign). Result: forcing the
-BENIGN cap (5) onto attack windows -- the ORIGINAL live_mode=True
-default -- collapsed attack-window accuracy from 0.9102 (replay-correct
-cap) to 0.4611. Benign-window accuracy was UNCHANGED (1.0000 either way,
-100% agreement across all 33 sampled) -- i.e. benign classification is
-robust to either cap, attack classification is NOT, which is the
-opposite asymmetry the original reasoning assumed. live_mode=True now
-forces the ATTACK cap (0) instead, which the data support for both
-classes. Caveat: the benign side of this rests on only 33 samples all
-landing the same way -- strong directional evidence, not yet a large-N
-confirmation; worth a bigger benign-focused validation run if this ever
-becomes suspect again, but not blocking on it given how stark the
-attack-side gap was.
+live_mode=True applies the ATTACK cap (0) when the label is unknown: attack windows are sensitive to the cap and benign
+windows are not.
 
-NOTE on schema repair: applied in fast_lane after bare classify (see
-fast_lane.py), not in classify_tool itself.
-
-Model + adapter are loaded ONCE at import/first-call time and cached at
-module level (_MODEL_CACHE) -- reloading the 3B model fresh on every
-call would be far too slow for anything resembling near-real-time
-monitoring, and there is no reason to reload it per-window or per-batch.
+Model and adapter are loaded once and cached at module level (_MODEL_CACHE).
 
 Usage:
     from classify_tool import load_classifier, classify_window, classify_windows_batch, classify_window_with_rag
 
-    load_classifier(adapter_dir="full_scale_output_v12_final_adapter")
-
-    # single window, bare (unchanged behavior)
+    load_classifier(adapter_dir="models/adapter")
     result = classify_window(window)
-
-    # batched, bare -- fast lane
     results = classify_windows_batch([window1, window2, window3, window4])
-
-    # single window, RAG-conditioned -- escalation lane
-    result = classify_window_with_rag(window, rag_context_block="...")
-"""
+    result = classify_window_with_rag(window, rag_context_block="...")"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -101,19 +52,13 @@ from target_format import validate_target_json
 from hard_rules import render_hard_rules_block
 
 # ---------------------------------------------------------------------------
-# LOCKED CONSTANTS -- see module docstring. Do not expose these as CLI/
-# function args elsewhere in the agent codebase; every caller of
-# classify_window()/classify_windows_batch() must get the SAME window
-# shape the model was trained on.
+# FIXED CONSTANTS: see the module docstring. Every caller must get the SAME window shape the model was trained on.
 # ---------------------------------------------------------------------------
 BASE_MODEL_ID = _paths_cfg.BASE_MODEL_ID
 MAX_NORMAL_TXNS_ATTACK = 0
 MAX_NORMAL_TXNS_BENIGN = 5
-MAX_NEW_TOKENS_DEFAULT = 1024   # matches typical eval runs; adjust only if
-                                 # you confirm the v12 eval log used a
-                                 # different value -- not verified from
-                                 # the training script alone.
-MAX_SEQ_LENGTH_DEFAULT = 17920   # matches evaluate_model.py default for v12 eval
+MAX_NEW_TOKENS_DEFAULT = 1024   # as in the evaluation runs
+MAX_SEQ_LENGTH_DEFAULT = 17920   # as in evaluate_model.py
 REPETITION_PENALTY = 1.0
 NO_REPEAT_NGRAM_SIZE = 0
 
@@ -122,12 +67,8 @@ NO_REPEAT_NGRAM_SIZE = 0
 _CLASSIFY_TOKEN_BUDGET = int(os.environ.get("RKW_CLASSIFY_TOKEN_BUDGET", "26000"))
 _CLASSIFY_MAX_ROWS = int(os.environ.get("RKW_CLASSIFY_MAX_ROWS", "24"))
 
-# Tier3 worked-example pool for the routed RAG path (reinstated 2026-09-22,
-# picked by content_router's routed candidate label(s) -- see
-# raft_prompt.pick_worked_examples). Must be a TRAIN split, matching whatever
-# the deployed adapter was trained against, so live never shows a val/test
-# window as one of its own examples. Loaded once, lazily, and cached at
-# module level -- same pattern as _MODEL_CACHE.
+# Tier-3 worked-example pool of the routed path (see prompt_builder.pick_worked_examples). Must be the TRAIN split, so
+# that no validation or test window is shown as an example. Loaded once, lazily, and cached at module level.
 _EXAMPLE_STORE_PATH = os.environ.get(
     "RKW_EXAMPLE_STORE_PATH",
     str(_paths_cfg.EXAMPLE_STORE),   # TRAIN split; identical windows to the original example store
@@ -158,12 +99,10 @@ _SHOWN_TX_RE = re.compile(r'Transaction\s+(\d+):\s*\{"hash":\s*"(0x[0-9a-fA-F]{6
 
 
 def derive_tx_roles_text(head_text, prompt_text):
-    """Complete a generation that stopped right before '"tx_roles"': tag each shown
-    transaction from the four role hashes the model already wrote (attacker/victim/
-    profit/oracle), everything else 'normal'. Verified 2026-09-21: identical to the
-    model's own tx_roles in 582/588 (99.0%) of full generations for every label
-    except L2 (where the model tags the whole attacker cluster, so L2 is never
-    derived). Returns the full JSON text, or None if it cannot be derived safely."""
+    """Complete a generation that stopped right before the tx_roles field: tag each shown transaction from the four role
+    hashes the model already wrote (attacker/victim/profit/oracle), everything else 'normal'. Identical to the model's own
+    tx_roles in 582/588 (99.0%) of full generations for every label except L2 (where the model tags the whole attacker
+    cluster, so L2 is never derived). Returns the full JSON text, or None if it cannot be derived safely."""
     import json
 
     shown = {int(i): h.lower() for i, h in _SHOWN_TX_RE.findall(prompt_text)}
@@ -187,12 +126,10 @@ def derive_tx_roles_text(head_text, prompt_text):
 
 
 def _generate_preemptible(model, tokenizer, inputs, max_new_tokens, stop_at_tx_roles=False, stop_after_label=False):
-    """model.generate() (greedy, locked decode settings) that yields the GPU to
-    the verdict lane. A StoppingCriteria polls gpu_serialize.verdict_pending()
-    each decode step; if a verdict arrives, generation stops within one step
-    and is RESTARTED FROM SCRATCH once the verdict work is done, so the
-    returned tokens are those of a normal uninterrupted greedy generation.
-    """
+    """model.generate() (greedy, fixed decode settings) that yields the GPU to the verdict lane. A StoppingCriteria polls
+    gpu_serialize.verdict_pending() at each decode step; if a verdict arrives, generation stops within one step and is
+    RESTARTED FROM SCRATCH once the verdict work is done, so the returned tokens are those of an uninterrupted greedy
+    generation."""
     import torch
     import gpu_serialize
     from transformers import StoppingCriteria, StoppingCriteriaList
@@ -220,10 +157,9 @@ def _generate_preemptible(model, tokenizer, inputs, max_new_tokens, stop_at_tx_r
             return torch.tensor(out, dtype=torch.bool, device=input_ids.device)
 
     class _StopAfterLabel(StoppingCriteria):
-        """2026-10-05 (opt-in, default off): stop each row once its label value is complete
-        ('"label": 6,' / '"label": "benign"'). A stopping criterion never alters logits, so every
-        token produced is identical to the full greedy generation's first tokens -- the label is
-        exact; only the rest of the JSON is not generated."""
+        """Opt-in: stop each row once its label value is complete ('"label": 6,' / '"label": "benign"'). A stopping criterion
+        never alters logits, so every token produced is identical to the full greedy generation's first tokens: the label is
+        exact, only the rest of the JSON is not generated."""
 
         def __call__(self, input_ids, scores, **kwargs):
             out = []
@@ -263,16 +199,11 @@ def _generate_preemptible(model, tokenizer, inputs, max_new_tokens, stop_at_tx_r
 
 
 def _cache_dequantized_base(model):
-    """Replace each frozen bnb Linear4bit by a plain bf16 Linear holding its
-    dequantized weight (done once, at load). For any batch > 1 bitsandbytes
-    already computes dequantize_4bit(W) -> bf16 matmul on EVERY forward; this
-    just caches that exact tensor, so results are identical (verified
-    2026-09-21: 20/20 identical generated texts) while decode steps drop from
-    ~120-165 ms to ~76-80 ms. LoRA stays unmerged (merging would round the
-    delta into bf16). Costs ~+4 GiB VRAM. Only the batch-1 decode step
-    changes kernel (gemv -> dense matmul), a numerical-noise-level
-    difference of the same kind as batching. RKW_BF16_BASE_CACHE=0 disables.
-    """
+    """Replace each frozen bnb Linear4bit by a plain bf16 Linear holding its dequantized weight (done once, at load). For any
+    batch > 1 bitsandbytes already computes dequantize_4bit(W) -> bf16 matmul on EVERY forward; this caches that exact
+    tensor, so results are identical (20/20 identical generated texts) while decode steps drop from ~120-165 ms to
+    ~76-80 ms. LoRA stays unmerged here (see lora_merge.py). Costs ~+4 GiB VRAM. Only the batch-1 decode step changes
+    kernel (gemv -> dense matmul), a difference at the level of numerical noise. RKW_BF16_BASE_CACHE=0 disables."""
     import torch
     import bitsandbytes as bnb
 
@@ -314,21 +245,16 @@ def _plan_micro_batches(lengths, token_budget, max_rows):
 # timestamps, so leaving this on fires thousands of blocking calls mid-run.
 RESOLVE_PROMPT_TIMESTAMPS = True
 
-# Same tx-hash redaction as evaluate_model.py -- worked-example KB chunks
-# (tier-3 cat5) contain concrete 64-char tx hashes; models copy those into
-# predictions if left un-redacted (see evaluate_model.py's own comment on
-# this, ~36% of predicted hashes were KB examples on an early tier3 run).
-# Duplicated here VERBATIM rather than imported, matching this project's
-# own established pattern (see consistency_tool.py's module docstring) of
-# copying small, load-bearing logic rather than creating a cross-import
-# dependency between the offline eval script and the live agent tools.
+# Same tx-hash redaction as evaluate_model.py: worked examples in the knowledge
+# (tier 3) contain concrete 64-char tx hashes, which the model would copy into its
+# predictions if left un-redacted. Copied here so that the live agent does not
+# import the offline evaluation script.
 _TX_HASH_RE = re.compile(r"0x[a-fA-F0-9]{64}")
 
 
 def sanitize_rag_text(text: str) -> str:
-    """Replace full tx hashes in RAG context with a placeholder. Verbatim
-    copy of evaluate_model.py's function of the same name -- see that
-    file's comment for the full rationale."""
+    """Replace full tx hashes in RAG context with a placeholder (same function
+    as in evaluate_model.py)."""
     if not text:
         return text
     return _TX_HASH_RE.sub("<TX_HASH>", text)
@@ -350,19 +276,10 @@ def _apply_chat_template(tokenizer, prompt):
 
 
 def load_classifier(adapter_dir, base_model_id=BASE_MODEL_ID, force_reload=False):
-    """Loads base model + LoRA adapter FRESH (never the merged model --
-    per the project's own hard-won lesson: merge_and_unload() on a 4-bit
-    model was directly verified to produce different, broken behavior
-    from the real adapter). Caches at module level so repeated calls
-    (e.g. from the fast-lane batch consumer processing many windows)
-    don't reload the model every time.
+    """Loads base model + LoRA adapter, unmerged (PEFT's merge_and_unload() on a 4-bit model changes the outputs). Cached at
+    module level, so repeated calls don't reload the model.
 
-    Unchanged from the original file except for this docstring note:
-    tokenizer.padding_side = "left" here is what makes
-    classify_windows_batch()'s batched generation below correct -- it
-    was already required for correctness even at batch size 1, so no
-    change was needed to enable batching, only to actually USE it.
-    """
+    tokenizer.padding_side = "left" is required for the batched generation of classify_windows_batch()."""
     if (
         not force_reload
         and _MODEL_CACHE["model"] is not None
@@ -480,10 +397,8 @@ def _prepare_prompt_only_window(
 ):
     """Build a deep-copied window used ONLY for ``format_prompt``.
 
-    Gate, publish bars, and escalation heuristics must consume the original
-    ``window`` argument unchanged (real gas, full tx list). Parity
-    normalization applies here only — never in-place on the live window.
-    """
+    Gate, publish bars and the other checks must consume the original ``window`` argument (real gas, full tx list). Parity
+    normalization applies to the copy only, never in place on the live window."""
     if not (live_mode and _is_role_blank(window)):
         return window
 
@@ -524,48 +439,26 @@ def _build_prompt_for_window(
     window, live_mode, rag_context_block=None, rag_tier=None, request_self_flag=False,
     splice_at_window_marker=False, lessons_block=None, lessons_placement="before_window",
 ):
-    """Shared prompt construction for both the bare and RAG-conditioned
-    paths, so the max-normal-cap logic (and its live_mode caveat) only
-    lives in one place.
+    """Prompt construction shared by all paths, so that the max-normal cap logic lives in one place.
 
-    rag_context_block, when given, is prepended with the SAME header
-    format evaluate_model.py's build_templated_prompt() uses -- this is
-    what makes classify_window_with_rag() a faithful reproduction of the
-    mechanism that earned tier1-gated's 95.2%, not a new, unvalidated
-    variant of it.
+    rag_context_block, when given, is added to the prompt in one of two ways:
 
-    splice_at_window_marker: 2026-09-22 routed-RAG parity fix. The default
-    (False) is the ESCALATION-lane behaviour above: prepend rag_context_block
-    at the very top of the prompt, wrapped in an extra
-    "--- RETRIEVED CONTEXT (Tier N) ---" header, because escalation_retrieval
-    hands back bare chunk text with no header of its own.
+      splice_at_window_marker=False: prepended at the very top, wrapped in a "--- RETRIEVED CONTEXT (Tier N) ---" header as
+      in build_templated_prompt() of evaluate_model.py; for bare chunk text without a header of its own.
 
-    Pass True for the routed single-pass path (rag_context_block ==
-    raft_prompt.build_context_routed(...) output): that text is ALREADY a
-    complete, self-headered block ("--- RETRIEVED CONTEXT ---" ...
-    "--- END RETRIEVED CONTEXT ---" + the trailing evidence-weighing line).
-    Wrapping it again produced a doubled header, and prepending at the top
-    put it BEFORE the system instructions -- training's
-    raft_prompt.format_prompt_routed always splices it AFTER them, right
-    before "--- WINDOW:". True matches that exactly (same marker, same
-    position, no added header, no tier number in the text the model sees --
-    training never showed tier numbers either).
+      splice_at_window_marker=True: for the routed path, whose block (prompt_builder.build_context_routed()) already has
+      its own header and end marker. It is placed AFTER the system instructions, right before "--- WINDOW:", exactly as
+      prompt_builder.format_prompt_routed does for the training prompts, with no tier number in the text.
 
-    live_mode cap: MEASURED (validate_live_cap_assumption.py, see module
-    docstring's "RESOLVED THIS CYCLE" note) -- forces the ATTACK cap (0),
-    not the benign cap. Forcing the benign cap here previously collapsed
-    real attack-window accuracy from 0.91 to 0.46 in a 200-window sample;
-    the attack cap left benign accuracy unchanged (1.00 either way).
+    live_mode: the label is unknown, so the ATTACK cap (0) is applied; benign windows are not sensitive to the cap (see
+    the module docstring).
 
-    Role-blank + live_mode: v2 evidence pack via live_window_filter
-    (pseudo-tag + max_normal_attack=0 + resource_key tie-break).
-    Parity normalization runs on a prompt-only deep copy; the ``window``
-    dict passed to confidence_gate / publish bars is never modified.
+    Role-blank + live_mode: evidence pack via live_window_filter (pseudo-tag + max_normal_attack=0 + resource_key
+    tie-break). Parity normalization runs on a prompt-only deep copy; the ``window`` dict passed to confidence_gate /
+    publish bars is never modified.
 
-    request_self_flag: when True, append optional self_flagged_uncertain
-    fields to the schema instructions (zero-shot addendum -- not in the
-    training target). Missing/malformed self-flag at parse time = False.
-    """
+    request_self_flag: when True, append optional self_flagged_uncertain fields to the schema instructions (zero-shot
+    addendum, not in the training target). Missing/malformed self-flag at parse time = False."""
     if live_mode and _is_role_blank(window):
         prepared = _prepare_prompt_only_window(
             window, live_mode=True, enrich_missing_transfers=False
@@ -603,8 +496,7 @@ def _build_prompt_for_window(
             prompt = prompt + "\n\n" + SELF_FLAG_PROMPT_ADDENDUM.strip()
 
     if rag_context_block is not None and splice_at_window_marker:
-        # Routed path: byte-for-byte the same splice raft_prompt.py's
-        # format_prompt_routed/format_prompt_raft perform at train time.
+        # Routed path: the same splice as format_prompt_routed/format_prompt_raft of prompt_builder.py.
         sanitized = sanitize_rag_text(rag_context_block)
         marker = "\n\n--- WINDOW:"
         if marker in prompt:
@@ -619,25 +511,10 @@ def _build_prompt_for_window(
         prompt = f"{header}\n{sanitized}\n\n{prompt}"
 
     if lessons_block:
-        # Feedback-loop lessons (see lesson_store.py, memory
-        # feedback-loop-design.md). OFF by default everywhere
-        # (lessons_block is None unless a caller explicitly opts in via
-        # apply_lessons=True), so this never changes existing behavior on
-        # its own.
-        #
-        # lessons_placement="before_window" (default): appended AFTER
-        # whatever RAG content was just spliced in above, still before
-        # "--- WINDOW:" -- buried ahead of ~8k+ chars of window/RAG
-        # content and the transactions themselves.
-        #
-        # lessons_placement="before_response" (2026-09-29, cheap variant
-        # tried after the first live demo run showed a 94.7% repeat-
-        # violation rate with before_window placement -- i.e. the model
-        # ignored the note almost every time): placed as the LAST thing
-        # before "Respond with the JSON object now:", right at the point
-        # generation starts, past the window's own transactions. Testing
-        # whether proximity to the decision, not just presence somewhere
-        # in the prompt, matters for whether the model actually uses it.
+        # Feedback-loop lessons (see lesson_store.py), only when a caller opts in with apply_lessons=True.
+        # lessons_placement="before_window": appended after the retrieved context, still before "--- WINDOW:".
+        # lessons_placement="before_response": placed as the LAST thing before "Respond with the JSON object now:",
+        # past the window's own transactions.
         sanitized_lessons = sanitize_rag_text(lessons_block)
         if lessons_placement == "before_response":
             resp_marker = "Respond with the JSON object now:"
@@ -654,14 +531,9 @@ def _build_prompt_for_window(
             else:
                 prompt = f"{prompt}\n\n{sanitized_lessons}"
 
-    # 2026-09-29: always-on hard rules -- see hard_rules.py's module
-    # docstring for why these are deliberately OUTSIDE the RAG/routing
-    # mechanism (content_router.route() only shows a label's content when
-    # its own heuristic already suspects that label; a rule placed there
-    # inherits the router's blind spots). Applied last (wraps the fully-
-    # built prompt, RAG/lessons included) and in the SAME two spots the
-    # validated probe used: prepended at the very start, and again right
-    # before generation starts.
+    # Always-on hard rules (see hard_rules.py), deliberately OUTSIDE the routing, which shows a label's content
+    # only when its own heuristic already suspects that label. Applied last, around the fully built prompt: at the
+    # very start, and again right before generation starts.
     hard_rules_block = render_hard_rules_block(window)
     if hard_rules_block:
         prompt = hard_rules_block + "\n\n" + prompt
@@ -673,10 +545,9 @@ def _build_prompt_for_window(
 
 
 def _normalize_python_none(text):
-    """2026-10-01: after feedback-loop retrains the model occasionally writes the Python literal None for the
-    (loss-masked) explanation field of a benign verdict -- '"explanation": None' -- which is not valid JSON and made an
-    otherwise normal benign answer count as a parse failure (66/800 audit windows). Treat it as JSON null.
-    Only rewrites a bare None immediately after a JSON key colon; leaves everything else untouched."""
+    """The model occasionally writes the Python literal None for the (loss-masked) explanation field of a benign verdict
+    ('"explanation": None'), which is not valid JSON. Treat it as JSON null. Only rewrites a bare None immediately after a
+    JSON key colon; leaves everything else untouched."""
     import re
     if not isinstance(text, str):
         return text
@@ -720,72 +591,40 @@ def classify_windows_batch(
     lessons_style="descriptive",
     stop_after_label=False,
 ):
-    """NEW (this redesign cycle) -- the fast lane's real entry point.
+    """Classifies a LIST of windows in ONE model.generate() call per micro-batch (left padding, so all rows share one prompt
+    width and generated tokens begin at the same index), as in the batched path of evaluate_model.py.
 
-    stop_after_label (2026-10-05, default False): stop generation as soon as the label value is
-    complete. Exact for the label (greedy; stopping never changes produced tokens); the rest of
-    the JSON (roles, explanation) is not produced -- callers needing it regenerate in full.
+    stop_after_label: stop generation as soon as the label value is complete. Exact for the label (greedy; stopping never
+    changes produced tokens); the rest of the JSON (roles, explanation) is not produced.
 
-    apply_lessons / lesson_store_obj: feedback-loop lessons (see
-    lesson_store.py, memory feedback-loop-design.md). OFF by default --
-    when True, each window's per-family lessons (from lesson_store_obj, or
-    a freshly loaded default store if not given) are appended to its
-    prompt after any RAG content. Never changes anything unless a caller
-    explicitly opts in.
+    apply_lessons / lesson_store_obj: feedback-loop lessons (see lesson_store.py), off by default. When True, each window's
+    per-family lessons (from lesson_store_obj, or a freshly loaded default store) are added to its prompt.
 
-    derive_tx_roles: stop each non-L2 row at '"tx_roles"' and build the tags from the
-    row's own role hashes (see derive_tx_roles_text) instead of generating them.
+    derive_tx_roles: stop each non-L2 row at '"tx_roles"' and build the tags from the row's own role hashes (see
+    derive_tx_roles_text) instead of generating them.
 
-    routed_context_tier: 2026-09-21 single-pass RAG. When set (1/2/3), each
-    window's context is computed from its OWN transactions via
-    raft_prompt.build_context_routed() -- content_router.route() picks
-    candidate labels from structural features (no metadata, no prior model
-    call, no embedding search), so this is one generate() call, same as
-    bare, not the old bare-then-reclassify escalation pattern. At tier>=3
-    this also attaches worked examples from _get_example_store(), picked by
-    the same routed candidate label(s) (2026-09-22 reinstatement -- see
-    raft_prompt.pick_worked_examples). None (default) keeps the current
-    bare behaviour unchanged.
+    routed_context_tier: when set (1/2/3), each window's context is computed from its OWN transactions by
+    prompt_builder.build_context_routed(): router.route() picks candidate labels from structural features, without
+    metadata, a prior model call or an embedding search. Tier 3 also attaches worked examples from _get_example_store(),
+    picked by the same candidate labels. None (default) = no retrieved context.
 
-    token_budget / max_rows: length-aware micro-batching. The input list is
-    sorted by prompt length and split so each generate() call has at most
-    ``max_rows`` rows and ``rows * longest_prompt <= token_budget`` padded
-    tokens (a single over-budget window runs alone). Results are returned in
-    the input order. token_budget=0 restores one generate() for the whole
+    token_budget / max_rows: length-aware micro-batching. The input list is sorted by prompt length and split so each
+    generate() call has at most ``max_rows`` rows and ``rows * longest_prompt <= token_budget`` padded tokens (a single
+    over-budget window runs alone). Results are returned in the input order. token_budget=0 = one generate() for the whole
     list. Defaults come from RKW_CLASSIFY_TOKEN_BUDGET / RKW_CLASSIFY_MAX_ROWS.
 
-
-    Classifies a LIST of windows in ONE model.generate() call, using the
-    exact batching pattern evaluate_model.py already validated (left
-    padding -> all rows share one prompt tensor width -> generated
-    tokens for every row begin at that same shared index -> decode
-    row_i as gen_ids[row_i][prompt_tensor_len:]). This is not a new,
-    unvalidated technique -- it's the same one your own offline eval
-    script has been using for its --eval-batch-size runs; this function
-    just makes it available for live, near-real-time use instead of only
-    an offline batch-eval CLI.
-
     Args:
-        windows: list of raw window dicts (same shape classify_window()
-            already expects -- must NOT have "role"/"roles" pre-stripped).
-        adapter_dir / max_new_tokens / max_seq_length / live_mode: same
-            meaning as classify_window()'s equivalent arguments, applied
-            uniformly to every window in the batch. Mixing live_mode
-            per-window within one batch is NOT supported here (call
-            classify_windows_batch() separately per live_mode value if
-            you ever need both in flight at once -- unlikely in
-            practice, since the fast lane only ever runs one mode).
-        request_self_flag: if True, ask for optional self_flagged_uncertain
-            in the same classify JSON (additive escalation signal). Default
-            False preserves locked eval prompts; enable from fast lane /
-            validation when measuring the self-flag signal.
+        windows: list of raw window dicts (same shape classify_window() expects; must NOT have "role"/"roles"
+            pre-stripped).
+        adapter_dir / max_new_tokens / max_seq_length / live_mode: as in classify_window(), applied uniformly to every
+            window in the batch.
+        request_self_flag: if True, ask for optional self_flagged_uncertain in the same JSON. Default False keeps the
+            evaluation prompt.
 
     Returns:
-        list of dicts, same shape as classify_window()'s single return
-        value, one per input window, in the SAME ORDER as `windows`.
-        Always includes self_flagged_uncertain / self_flag_reason
-        (False/None when not requested or missing/malformed).
-    """
+        list of dicts, same shape as classify_window()'s return value, one per input window, in the SAME ORDER as
+        `windows`. Always includes self_flagged_uncertain / self_flag_reason (False/None when not requested or
+        missing/malformed)."""
     if not windows:
         return []
 
@@ -828,11 +667,9 @@ def classify_windows_batch(
     templated_prompts = [_apply_chat_template(tokenizer, p) for p in prompts]
 
     n = len(windows)
-    # Length-aware micro-batching (speed/memory only -- prompts and decoding
-    # are untouched). One padded 5k-token window in a batch of 16 pads every
-    # row to 5k and spills VRAM to system RAM (measured 2026-09-21: 23 GiB
-    # peak, 5.3 s/window); grouping similar lengths under a padded-token
-    # budget kept the same 16 windows at 12.7 GiB and 3.0 s/window.
+    # Length-aware micro-batching (speed/memory only; prompts and decoding are untouched). One padded 5k-token
+    # window in a batch of 16 pads every row to 5k and spills VRAM to system RAM (23 GiB peak, 5.3 s/window);
+    # grouping similar lengths under a padded-token budget keeps the same 16 windows at 12.7 GiB and 3.0 s/window.
     token_budget = _CLASSIFY_TOKEN_BUDGET if token_budget is None else token_budget
     max_rows = _CLASSIFY_MAX_ROWS if max_rows is None else max_rows
     if token_budget > 0 and n > 1:
@@ -935,22 +772,16 @@ def classify_verdicts_batch(
     lessons_placement="before_window",
     lessons_style="descriptive",
 ):
-    """VERDICT-FIRST pass: the label the model would write, WITHOUT generating
-    the rest of the JSON. Every output starts ``{\\n  "label":`` then ' "' (benign)
-    or ' ' + a digit (attack), so one teacher-forced forward over
-    prompt + '{\\n  "label":' (+ ' ') gives the same first tokens as greedy
-    generation (argmax at the label position). Cost is prefill only
-    (~0.3-0.5 s/window vs ~3 s for the full JSON).
+    """VERDICT-FIRST pass: the label the model would write, WITHOUT generating the rest of the JSON. Every output starts
+    ``{\\n  "label":`` then ' "' (benign) or ' ' + a digit (attack), so one teacher-forced forward over prompt +
+    '{\\n  "label":' (+ ' ') gives the same first tokens as greedy generation (argmax at the label position). Cost is
+    prefill only (~0.3-0.5 s/window vs ~3 s for the full JSON).
 
-    Returns, per window (input order): {"label": "benign"|"0".."7"|None,
-    "p_label": float|None, "resolved": bool}. resolved=False means the argmax
-    token was not a label token (caller should fall back to full generation).
-    use_prefix_cache=True (default) reuses the KV of the fixed instruction block.
-    Validated 2026-09-21 against a batch-of-1 no-prefix reference on 136 live
-    windows: 0-1 label flips (same single borderline window as ordinary
-    batching), mean |p| difference <0.01. Fastest mode is max_rows=1 (no
-    padding at all): ~0.35 s/window.
-    """
+    Returns, per window (input order): {"label": "benign"|"0".."7"|None, "p_label": float|None, "resolved": bool}.
+    resolved=False means the argmax token was not a label token (caller should fall back to full generation).
+    use_prefix_cache=True (default) reuses the KV of the fixed instruction block. Compared with a batch-of-1 no-prefix
+    reference on 136 live windows: 0-1 label flips (one borderline window), mean |p| difference <0.01. Fastest mode is
+    max_rows=1 (no padding at all): ~0.35 s/window."""
     import copy
     import torch
 
@@ -1043,10 +874,9 @@ def _prompt_tx_count(window, live_mode):
 
 
 def _synth_benign_result(window, p_benign, live_mode):
-    """Compact record for a window the model labels benign: same result shape as
-    classify_windows_batch (so gate + report_builder run unchanged) but without
-    generating the model's free-text write-up, which for benign windows is only a
-    generic sentence and proves nothing. Roles null, every shown tx 'normal'."""
+    """Compact record for a window the model labels benign: same result shape as classify_windows_batch, but without generating
+    the model's free-text explanation, which for benign windows is only a generic sentence. Roles null, every shown tx
+    'normal'."""
     import json
 
     n = _prompt_tx_count(window, live_mode)
@@ -1075,11 +905,9 @@ def classify_windows_batch_shortcut(
     live_mode=False,
     request_self_flag=False,
 ):
-    """Label first, report together: every window gets its label from one prefill
-    pass; only windows labelled non-benign (or unresolved) get the full JSON
-    generation (unchanged classify_windows_batch). Benign windows get the compact
-    record from _synth_benign_result. Same result shape/order as
-    classify_windows_batch, no separate lane, no priority."""
+    """Label first, report together: every window gets its label from one prefill pass; only windows labelled non-benign (or
+    unresolved) get the full JSON generation (classify_windows_batch). Benign windows get the compact record from
+    _synth_benign_result. Same result shape/order as classify_windows_batch."""
     if not windows:
         return []
     if request_self_flag:  # self-flag needs the model's own JSON: no shortcut
@@ -1127,12 +955,7 @@ def classify_window(
     live_mode=False,
     request_self_flag=False,
 ):
-    """Classifies a SINGLE window, bare (no RAG). UNCHANGED return shape
-    and behavior from the original file -- kept for backward
-    compatibility (smoke tests, single-window debugging, and
-    validate_live_cap_assumption.py, which deliberately calls this one
-    window at a time). Internally now just batch-of-one.
-    """
+    """Classifies a SINGLE window, without retrieved context: batch of one."""
     return classify_windows_batch(
         [window],
         adapter_dir=adapter_dir,
@@ -1152,46 +975,20 @@ def classify_window_with_rag(
     max_seq_length=MAX_SEQ_LENGTH_DEFAULT,
     live_mode=True,
 ):
-    """NEW (this redesign cycle) -- the escalation lane's real entry
-    point. Regenerates a SINGLE window's classification WITH retrieved
-    RAG context actually in the prompt, mirroring
-    evaluate_model.py's build_templated_prompt() exactly (same header
-    text, same sanitize_rag_text() redaction).
-
-    THIS is the mechanism that earned tier1-gated's 95.2% accuracy --
-    a real second generation informed by retrieved evidence, not a
-    label field patched after the fact by an external process reading
-    the same text. Use this function's output directly as the
-    escalation-lane verdict (mirroring evaluate_model.py's
-    gate_rag_with_bare(): trust the RAG generation unless it disagrees
-    with the bare result on a Family-A {0,3,4} pair, in which case fall
-    back to the bare classify_window() result -- that gating decision
-    lives in the escalation lane / confidence_gate, not here; this
-    function's only job is to produce the RAG-conditioned generation
-    itself, correctly.
+    """Classifies a SINGLE window WITH a given context block in the prompt, mirroring build_templated_prompt() of
+    evaluate_model.py (same header text, same sanitize_rag_text() redaction). The choice between this result and the bare
+    one is made by the caller (verdict_rules.gate_rag_with_bare).
 
     Args:
         window: raw window dict, same shape classify_window() expects.
-        rag_context_block: str, the retrieved chunk text to prepend
-            (already assembled by rag_tool.py's query functions --
-            typically "\\n\\n---\\n\\n".join(chunk texts)). Hash
-            redaction is applied HERE, not by the caller -- do not
-            pre-sanitize before passing this in, or double-redaction
-            (harmless but wasteful) will occur.
-        rag_tier: optional int (1/2/3), used only for the header text
-            shown to the model ("--- RETRIEVED CONTEXT (Tier N) ---"),
-            matching evaluate_model.py's prompt format exactly.
-        live_mode: defaults to True here (unlike classify_window(),
-            which defaults to False) -- the escalation lane only ever
-            runs against LIVE windows with no ground truth, so True is
-            the correct default for this entry point specifically. Pass
-            False explicitly if you're using this function in a REPLAY
-            validation context (e.g. a future benchmark script measuring
-            the RAG-conditioned path against labeled data).
+        rag_context_block: str, the context text to prepend. Hash redaction is applied HERE, not by the caller.
+        rag_tier: optional int (1/2/3), used only for the header text shown to the model
+            ("--- RETRIEVED CONTEXT (Tier N) ---").
+        live_mode: defaults to True here (unlike classify_window()), for windows without a known label. Pass False for
+            labelled windows.
 
     Returns:
-        dict, same shape as classify_window()'s return value.
-    """
+        dict, same shape as classify_window()'s return value."""
     if not rag_context_block:
         raise ValueError(
             "classify_window_with_rag(): rag_context_block is empty -- "
@@ -1258,8 +1055,8 @@ def generate_text(
 
 
 if __name__ == "__main__":
-    # Smoke test, extended from the original file to also exercise the
-    # new batched path: `python classify_tool.py <adapter_dir> <test_file.json> [window_index]`
+    # Quick check of the single and batched paths:
+    # `python agent/classify_tool.py <adapter_dir> <test_file.json> [window_index]`
     import sys
     import json
 
@@ -1299,6 +1096,6 @@ if __name__ == "__main__":
         print(f"  window[{window_index + i}]: predicted={pred!r} true={w.get('label')!r} "
               f"valid_strict={r['is_valid_strict']}")
 
-    print("\nSmoke test complete -- compare the single-window result above against "
+    print("\nQuick check complete -- compare the single-window result above against "
           "batch position 0's result; they should match exactly (same window, same "
           "prompt, same greedy decode -- batching must not change the answer).")

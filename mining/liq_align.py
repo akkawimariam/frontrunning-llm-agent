@@ -1,40 +1,25 @@
-"""
-Liquidation Dataset Schema Aligner
-==================================
-Aligns liquidation_oracle_displacement (P1) and liquidation_atomic_sandwich
-(P2A) to the baseline schema, processed sequentially in one run.
+"""Liquidation dataset schema aligner: brings liquidation_oracle_displacement (P1) and liquidation_atomic_sandwich (P2A) to the
+schema of the baseline labels, processed sequentially in one run.
 
-Same no-new-RPC-calls principle as the NFT aligner: Phase 2's block cache
-(s2_blocks_output/blocks/block_{N}.json, zipped) already holds full tx +
-receipt data for every transaction Script 3 touched. This script joins on
-block number + tx hash instead of re-fetching anything.
+No new RPC calls: the block cache of liq_fetch_blocks.py (s2_blocks_output/blocks/block_{N}.json, zipped) already holds full tx +
+receipt data for every transaction the detectors touched. This script joins on block number + tx hash.
 
-KEY STRUCTURAL DIFFERENCE FROM EVERY OTHER PATTERN:
-  Neither P1 nor P2A has a genuine second (victim) TRANSACTION.
-  - P1: "victim" = borrower, a passive party whose collateral gets seized --
-        not a transaction sender competing for the same slot.
-  - P2A: attack_tx == victim_tx (same hash) BY DESIGN -- the whole attack
-        (flashloan -> manipulate price -> liquidate) is one atomic tx.
-  Per user decision: victim_details stays EMPTY/default for both (not
-  mirrored, not fabricated) -- since training pools all txns per entry into
-  one bag for semi-supervised malicious/normal labeling, a mirrored or
-  fabricated victim tx would silently duplicate or invent a data point.
-  `victim` (address only) is still kept for reference/MI purposes.
+STRUCTURAL DIFFERENCE FROM EVERY OTHER PATTERN: neither P1 nor P2A has a second (victim) TRANSACTION.
+  - P1: "victim" = borrower, a passive party whose collateral gets seized, not a transaction sender competing for the same slot.
+  - P2A: attack_tx == victim_tx (same hash) BY DESIGN, as the whole attack (flash loan -> manipulate price -> liquidate) is one
+    atomic tx.
+victim_details therefore stays EMPTY/default for both: a mirrored or fabricated victim tx would duplicate or invent a data point.
+`victim` (address only) is still kept for reference.
 
-NEW FIELD, P1 ONLY: oracle_details
-  Populated from oracle_tx_hash/oracle_block via the same block-cache join,
-  giving the same flat shape as attacker_details. Empty/default when
-  oracle_tx_hash is null in the source (i.e. no AnswerUpdated event was
-  found in the scan window at all -- confirmed via detector code, NOT a
-  same-block special case). This field is backfilled as empty-default in
-  every other pattern (baseline, NFT x3, P2A) for schema consistency.
+oracle_details (P1 ONLY): populated from oracle_tx_hash/oracle_block via the same block-cache join, with the same flat shape as
+attacker_details. Empty/default when oracle_tx_hash is null in the source (no AnswerUpdated event in the scan window). The field is
+present as empty-default in every other pattern (baseline, NFT x3, P2A) for schema consistency.
 
 Labels: liquidation_oracle_displacement (P1) = 6, liquidation_atomic_sandwich (P2A) = 7
 
-Inputs (post H5/H7 detector reruns):
+Inputs:
   P1  -> s3_oracle_output_v2s/oracle_displacement_detections.json
-  P2A -> s3_output_v2ss/p2a_atomic_sandwich.json  (SUSPECTED tier dropped here)
-"""
+  P2A -> s3_output_v2ss/p2a_atomic_sandwich.json  (SUSPECTED tier dropped here)"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -283,13 +268,10 @@ def align_oracle_displacement(entry: Dict, store: ZipBlockStore) -> Dict:
         },
     )
 
-    # Oracle transaction -- real, distinct tx (confirmed via detector code),
-    # empty only when oracle_tx_hash is genuinely null in the source.
+    # Oracle transaction: a real, distinct tx; empty only when oracle_tx_hash is null in the source.
     oracle_tx_hash = entry.get("oracle_tx_hash")
     oracle_block = entry.get("oracle_block")
-    # BLOCK_STATE bugfix: same-block oracle often had null oracle_block
-    # (detector read number/blockNumber; Phase 2 uses block_number). Use
-    # the liquidation block when same-block and block is missing.
+    # Same-block oracle entries may have a null oracle_block; use the liquidation block then.
     if oracle_tx_hash and not oracle_block and entry.get("oracle_same_block"):
         oracle_block = entry.get("blockNumber") or entry.get("block") or 0
     if oracle_tx_hash:
@@ -417,14 +399,10 @@ def process_dataset(dataset_name: str, store: ZipBlockStore) -> Dict:
         result = aligner(entry, store)
         stats["total_source"] += 1
 
-        # P1-only exclusion: entries with no discoverable oracle tx don't
-        # serve the purpose of this field (showing the oracle<->liquidation
-        # relationship), so they're dropped -- per explicit decision.
-        # ALSO exclude entries where oracle_tx_hash exists but its block data
-        # wasn't cached (delta_blocks 4-5 fall outside Phase 2's ±3 fetch
-        # window) -- confirmed cause via ADJACENT_WINDOW=3 vs
-        # ORACLE_SCAN_WINDOW=5 mismatch. A hash with no resolvable "from"
-        # means the join found the reference but not the actual tx data.
+        # P1 only: entries without an oracle tx are dropped, since this pattern is the oracle<->liquidation relationship.
+        # ALSO exclude entries where oracle_tx_hash exists but its block data is not in the cache (delta_blocks 4-5 can
+        # fall outside the ±3 fetch window while ORACLE_SCAN_WINDOW is 5). A hash with no resolvable "from" means the
+        # join found the reference but not the actual tx data.
         if dataset_name == "liquidation_oracle_displacement":
             oracle_hash_missing = not result["oracle_details"]["hash"]
             oracle_block_uncached = (
@@ -439,12 +417,9 @@ def process_dataset(dataset_name: str, store: ZipBlockStore) -> Dict:
                 continue
             stats["oracle_tx_present"] += 1
 
-            # Dedup: same liquidation event (attackTx + victim + oracle tx hash)
-            # recorded more than once by Phase 1. Confirmed via verification that
-            # duplicates differ ONLY in attacker_details.extra (heuristic values
-            # recomputed slightly differently between two passes) -- extra is
-            # disposable pre-merge data anyway, so it's not part of the event's
-            # real identity. Keep the first occurrence, drop the rest.
+            # Dedup: the same liquidation event (attackTx + victim + oracle tx hash) can be recorded more than once. Such
+            # duplicates differ ONLY in attacker_details.extra (recomputed heuristic values), which is not part of the
+            # event's identity. Keep the first occurrence, drop the rest.
             event_key = (
                 _norm(result["attackTx"]),
                 _norm(result["victim"]),

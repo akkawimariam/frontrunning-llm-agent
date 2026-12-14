@@ -1,23 +1,16 @@
-"""Trim out-of-range padding from L0 windows only (2026-09-22, per-user
-request): keep every ROLE transaction (attacker_tx/victim_tx/profit_tx/
-oracle_tx) untouched, drop any NORMAL (padding) transaction whose
-blockNumber falls outside [core_lo - MARGIN, core_hi + MARGIN], where
-core_lo/core_hi is the role transactions' own block range. Does NOT
-rebuild windows from RPC -- purely removes existing entries from the
-already-packed transaction list, so it's a subtractive, safe edit: the
-role transactions and their relationships are never touched.
+"""Trim out-of-range padding from L0 windows only: keep every ROLE transaction
+(attacker_tx/victim_tx/profit_tx/oracle_tx) untouched, drop any NORMAL (padding)
+transaction whose blockNumber falls outside [core_lo - MARGIN, core_hi + MARGIN],
+where core_lo/core_hi is the role transactions' own block range. Windows are not
+rebuilt from RPC; existing entries are only removed from the packed transaction
+list.
 
-MARGIN=3 matches the ladder's first (and most common) tier
-[3, 6, 10, 15] and what the user confirmed they already know about the
-attacker/victim pair's own spacing.
+MARGIN=3 matches the first look-back rung of [3, 6, 10, 15].
 
-Only label "0" is touched -- every other label already showed 0% windows
-straying past 6 blocks (check_normal_tx_spread.py), so there's nothing to
-trim there.
+Only label "0" is touched: no window of the other labels strays past 6 blocks.
 
 In:  final_merged_splits_v15_size_rebalanced/{train,val,test}_final_merged.json
-Out: final_merged_splits_v16_l0_trimmed/{train,val,test}_final_merged.json
-"""
+Out: final_merged_splits_v16_l0_trimmed/{train,val,test}_final_merged.json"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

@@ -1,6 +1,6 @@
 """
-check_unified_hash_overlaps.py
-==============================
+check_unified_dataset.py
+========================
 Load unified_dataset_all_8_labels.json and report transaction-hash overlaps:
 
   A) WITHIN A SINGLE ENTRY
@@ -24,10 +24,10 @@ Roles extracted per entry (when present / non-empty):
   profit:   profitTx, profits_details.hash          (label 1 mainly)
   oracle:   oracle_details.hash                     (label 6 mainly)
 
-Usage (from this folder or thesis root):
-    py check_unified_hash_overlaps.py
-    py check_unified_hash_overlaps.py --dataset "path\\to\\unified_dataset_all_8_labels.json"
-    py check_unified_hash_overlaps.py --max-examples 20
+Usage:
+    py check_unified_dataset.py
+    py check_unified_dataset.py --dataset "path\\to\\unified_dataset_all_8_labels.json"
+    py check_unified_dataset.py --max-examples 20
 """
 
 from __future__ import annotations

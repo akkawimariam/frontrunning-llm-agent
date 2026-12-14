@@ -8,7 +8,7 @@ Default mode (--token-transfers-only, on by default):
   - Fetches receipt logs via RPC ONLY when token_transfers is empty or incomplete
   - Skips legs that already have valid token_transfers (no redundant RPC calls)
 
-Optional --full-enrichment restores the legacy behavior: fill all missing tx/receipt
+Optional --full-enrichment: fill all missing tx/receipt
 fields (to, from, status, etc.) and attacker_transactions token_transfers too.
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -73,21 +73,15 @@ def is_empty_field(value) -> bool:
 def token_transfers_needs_retrieval(transfers: Any) -> bool:
     """
     True if token_transfers is empty, or non-empty but any transfer has
-    empty from, to, or rawContract.address, OR (BUGFIX) if the list
-    contains ONLY synthetic native-ETH entries (isNativeTransfer=True)
-    with no real ERC20/721/1155 transfer from receipt logs.
+    empty from, to, or rawContract.address, OR if the list contains ONLY
+    synthetic native-ETH entries (isNativeTransfer=True) with no
+    ERC20/721/1155 transfer from receipt logs.
 
-    Root cause this fixes: _append_native_eth_if_present() adds a synthetic
+    _append_native_eth_if_present() adds a synthetic
     {"tokenType": "ETH", "isNativeTransfer": True, ...} entry whenever a
-    transaction has value > 0, regardless of whether the REAL receipt logs
-    were ever fetched. That synthetic entry has valid from/to/rawContract
-    fields, so this function previously returned False (\"already has valid
-    transfers\") the moment a prior pass appended it -- permanently
-    skipping the actual eth_getTransactionReceipt call for that leg on all
-    subsequent runs. Confirmed via diagnostic: affected entries showed
-    gasUsed=0 (a receipt-only field), proving get_receipt() was never
-    actually invoked for them despite token_transfers appearing "non-empty".
-    """
+    transaction has value > 0, whether or not its receipt logs were
+    fetched. Such an entry alone does not show that the receipt was read,
+    so the leg still counts as incomplete."""
     if transfers is None or not isinstance(transfers, list):
         return True
     if len(transfers) == 0:
@@ -138,15 +132,11 @@ def _append_native_eth_if_present(transfers_list: List[Dict], tx: Optional[Dict]
 
 def _hex_to_int(hex_val: Any) -> int:
     """
-    BUGFIX: previously only handled int and str inputs. In the installed
-    web3.py/hexbytes version, log.get("data", ...) and similar fields
-    return HexBytes objects, not str -- these fell through every branch
-    silently and returned 0, meaning every extracted ERC20 transfer's
-    `value` field was wrong (always 0) even after the topic-matching bug
-    was fixed. HexBytes/bytes/bytearray are now handled explicitly via
-    int.from_bytes, matching how Ethereum ABI-encodes these values
-    (big-endian, unsigned).
-    """
+    Convert an int, hex string or bytes-like value to int.
+
+    web3.py returns log["data"] and similar fields as HexBytes objects;
+    HexBytes/bytes/bytearray are converted via int.from_bytes, matching how
+    Ethereum ABI-encodes these values (big-endian, unsigned)."""
     if hex_val is None or hex_val in ("", "0x"):
         return 0
     if isinstance(hex_val, int):
@@ -186,24 +176,11 @@ def _extract_token_transfers_from_logs(logs: List[Dict], tx_hash: str = "") -> L
     """
     Parse receipt logs to token transfers (ERC20, ERC721, ERC1155).
 
-    ROOT CAUSE FIX: HexBytes.hex() in the installed hexbytes/web3.py version
-    returns hex WITHOUT the '0x' prefix (e.g. 'ddf252ad...' not
-    '0xddf252ad...'), while ERC20_TRANSFER_TOPIC etc. are defined WITH the
-    prefix. The topic0 comparison below previously compared these directly,
-    so it silently NEVER matched for ANY log, on ANY transaction, across the
-    entire dataset -- every call quietly fell through with zero transfers
-    extracted despite the receipt containing real, valid Transfer events.
-    This was not caught by the try/except (no exception is raised; the
-    comparison simply evaluates to False) and was not caught by "0 errors"
-    in the enrichment run, since a function that legitimately finds no
-    matching logs is indistinguishable, from the caller's perspective, from
-    one that's silently comparing mismatched string formats.
-
-    Fixed by normalizing BOTH the extracted topic and the comparison
-    constants to a consistent, prefix-stripped, lowercase form before
-    comparing, regardless of which hex representation the installed
-    library version happens to produce.
-    """
+    HexBytes.hex() returns hex with or without the '0x' prefix depending on
+    the installed hexbytes/web3.py version, while ERC20_TRANSFER_TOPIC etc.
+    are defined WITH it. Both the extracted topic and the comparison
+    constants are therefore normalized to a prefix-stripped, lowercase form
+    before comparing; a mismatch would silently yield zero transfers."""
     def _topic_hex(t) -> str:
         """Normalize a topic (HexBytes, bytes, or str) to lowercase hex WITHOUT 0x prefix."""
         if t is None:
@@ -557,7 +534,7 @@ class RateLimiter:
             self._last_request = time.time()
 
 
-# Last RPC failure message (best-effort; prefer _retry_rpc_ex in new code)
+# Last RPC failure message (best-effort; prefer _retry_rpc_ex)
 _last_rpc_error_lock = threading.Lock()
 _last_rpc_error: Optional[str] = None
 
@@ -838,7 +815,7 @@ class RPCDetailsEnricher:
         if token_transfers_only:
             return changed, nonempty_legs
 
-        # attacker_transactions: legacy full-enrichment path only
+        # attacker_transactions: full-enrichment mode only
         at_list = entry.get("attacker_transactions")
         if isinstance(at_list, list):
             for tx in at_list:
@@ -895,7 +872,7 @@ def main():
     p.add_argument("--entries-key", default=None,
                    help="If set, input is like {entries_key: [...]}; else expect a JSON array at top level")
     p.add_argument("--full-enrichment", action="store_true",
-                   help="Legacy mode: fill all missing tx/receipt fields and attacker_transactions too "
+                   help="Fill all missing tx/receipt fields and attacker_transactions too "
                    "(default is token_transfers-only for attacker/victim/profits details)")
     p.add_argument("--no-threading", action="store_true", help="Disable parallel processing (sequential)")
     p.add_argument("--max-workers", type=int, default=MAX_WORKERS,

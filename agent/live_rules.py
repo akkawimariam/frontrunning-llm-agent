@@ -1,4 +1,4 @@
-"""Candidate guard checks from the LIVE feedback-loop cycles (live trials 1-2 reviewed 9 Oct 2026).
+"""Candidate guard checks from the LIVE feedback-loop cycles (Section 4.4.2).
 Window-level, role-independent, use only fields the model sees (from/to/selector/order/gasPrice/status/token_transfers),
 like the other guard checks. Return ("pass" | "veto" | "abstain", reason)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -75,8 +75,7 @@ def l1_not_router_nogas(w):
 CHECKS = {"l0_same_fn_race": l0_same_fn_race, "l1_two_legs": l1_two_legs, "l1_not_router_nogas": l1_not_router_nogas}
 
 
-# ---- live feedback loop, cycle 1: role checks with the ROLE RESOLVER's named transactions ----
-# (the original loop rejected role checks because v23 named the wrong transactions; the resolver names them reliably)
+# ---- role checks with the transactions named by the ROLE RESOLVER ----
 _RR = None
 
 

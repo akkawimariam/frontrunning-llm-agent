@@ -1,44 +1,34 @@
-"""Mine real benign hard-negative windows from the 9-/10- raw event pools
-(2026-09-22, per-user request: benign should include real near-misses, not
-just easy negatives).
+"""Mine real benign near-miss windows from the raw event pools of the mining
+stage, so that the benign class includes near-misses and not only easy negatives.
 
-Sources (real on-chain data, mined BEFORE attack filtering):
-  - 10- Mining liquidation cases/s1_events_output/raw_events.json
-    55,244 real liquidation calls; excluding the 5,982 flagged as oracle-
-    displacement attacks leaves 46,495 real, non-attack liquidations -> L6
-    hard negatives (the worst gap: was 0.03% of benign).
-  - 9- Mining NFT cases/s1_events_output/candidate_blocks_mint.json
-    67,615 real blocks with mint activity -> L3/L4 hard negatives.
-  - 9- Mining NFT cases/s1_events_output/candidate_blocks_auction.json
-    real auction/bid activity -> L5 hard negatives.
+Sources (real on-chain data, collected BEFORE attack filtering):
+  - liquidation raw_events.json: 55,244 liquidation calls; those flagged as
+    oracle-displacement attacks are excluded -> L6 near-misses.
+  - NFT candidate_blocks_mint.json: 67,615 blocks with mint activity
+    -> L3/L4 near-misses.
+  - NFT candidate_blocks_auction.json: auction/bid activity -> L5 near-misses.
 
-For each sampled anchor tx/block: fetch a real block range via
-chain_tool.fetch_block_range (same RPC path build_v6_windows.py uses), build
-windows with the SAME event_anchored_window/resource_key_window builders
-live and training both use, keep the window(s) that actually contain the
-anchor tx, label them benign (roles all null).
+For each sampled anchor tx/block: fetch a block range via
+chain_tool.fetch_block_range, build windows with the event-anchored builder that
+live and training use, keep the window(s) that contain the anchor tx, label
+them benign (roles all null).
 
 Safety (never overlap an existing labeled attack incident):
   - block-level: skip any anchor whose block is already touched by ANY
-    window (any label) in the current final splits.
-  - hash-level: additionally drop the built window entirely if ANY of its
-    packed tx hashes already appears anywhere in the current final splits
-    (stricter than block-level -- catches a shared tx across adjacent blocks).
+    window (any label) in the current splits.
+  - hash-level: drop the built window entirely if ANY of its packed tx hashes
+    already appears anywhere in the current splits (also catches a shared tx
+    across adjacent blocks).
 
 Schema/shape guarantees:
-  - every packed tx is checked against the reference field set used by the
-    rest of the dataset (hash/to/from/input/gasPrice/gas/gasUsed/status/
-    blockNumber/transactionIndex) -- a window with any tx missing a
-    required field is dropped, not silently kept partial.
-  - after mining, the pool is resampled per category so its n_tx bucket
-    shares (1-3/4-7/8-12/13+) match the EXISTING benign population's
-    shares, so the additions don't skew benign's size distribution.
+  - every packed tx must have the fields used by the rest of the dataset
+    (hash/to/from/input/gasPrice/gas/gasUsed/status/blockNumber/
+    transactionIndex); otherwise the window is dropped.
+  - the mined pool is resampled per category so its n_tx bucket shares
+    (1-3/4-7/8-12/13+) match the benign population's shares.
 
-Parallel: ThreadPoolExecutor across anchors (each anchor = one independent
-RPC fetch + build), same worker count build_v6_windows.py uses elsewhere.
-
-Resumable JSONL, one line per built window.
-"""
+Parallel over anchors (ThreadPoolExecutor). Resumable JSONL, one line per
+built window."""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
@@ -54,12 +44,9 @@ import chain_tool
 import event_anchored_window as eaw
 
 RPC = chain_tool.RPC_URL_ENV_VAR
-# 2026-09-22 fix: match build_v6_windows.py's LOOKBACK_LADDER_DEFAULT exactly
-# -- most real cases resolve at 3 blocks (the "same or <=2 blocks" spacing
-# the label heuristics describe); a fixed 15 was wrong, it made every mined
-# window come from the WIDEST possible range instead of the narrowest one
-# that actually captures the anchor, so they were less representative
-# (more padding) than what live/training normally produce.
+# Same ladder as LOOKBACK_LADDER_DEFAULT in build_case_windows.py: the narrowest
+# range that captures the anchor is used, so that mined windows are not padded
+# more than the windows live/training normally produce.
 LOOKBACK_LADDER = [3, 6, 10, 15]
 MAX_WINDOW_TX = 15
 SEED = 17
@@ -77,13 +64,10 @@ def log(msg):
 
 
 def _fetch_and_build(anchor_block, lookback):
-    """2026-09-22 fix: candidate_blocks_mint.json groups several tx hashes
-    under one block, so multiple work items target the SAME anchor_block --
-    without this cache each one independently re-fetches and re-builds the
-    identical block range (observed: the same block grinding through the
-    full ladder 2-3x in a row, once per hash, pure wasted RPC). Cached by
-    (anchor_block, lookback) so only the first hash to reach a given rung
-    pays for it; every other hash sharing that block reuses the result."""
+    """Fetch and build once per (anchor_block, lookback). One block of
+    candidate_blocks_mint.json holds several tx hashes, so multiple work
+    items target the SAME anchor_block; only the first one to reach a given
+    rung pays for the RPC calls, the others reuse the result."""
     key = (anchor_block, lookback)
     with _window_cache_lock:
         cached = _window_cache.get(key)
@@ -149,18 +133,14 @@ def load_dataset_safety_sets():
 
 
 def build_windows_for_anchor(anchor_block: int, anchor_hash: str = None):
-    """event_anchored_window ONLY (2026-09-22 speed fix): the OTHER real
-    builder, resource_key_window, calls chain_tool.get_all_transfer_logs()
-    with an unscoped (no-address) block range -- this RPC provider rejects
-    that as a 400 and falls back to fetching every block's logs one at a
-    time, which was making each anchor take minutes. event_anchored_window
-    never calls that function (it fetches receipts per-block directly,
-    already bounded/cheap), so using it alone removes the bottleneck
-    entirely. Still a real, live-equivalent builder -- just one of the two
-    instead of both merged; we only need one valid window per anchor here.
+    """Windows around the anchor from event_anchored_window only. The other
+    builder, resource_key_window, calls chain_tool.get_all_transfer_logs() with
+    an unscoped (no-address) block range, which some RPC providers reject,
+    forcing a slow block-by-block fallback. One valid window per anchor is
+    enough here.
 
-    Ladders through LOOKBACK_LADDER exactly like build_v6_windows.py: try
-    the narrowest range first, only widen if anchor_hash isn't captured yet.
+    Ladders through LOOKBACK_LADDER like build_case_windows.py: try the
+    narrowest range first, only widen if anchor_hash isn't captured yet.
     Returns as soon as a window containing anchor_hash is found (or the
     widest rung's result if it's never found / anchor_hash is None)."""
     last_wins = []
@@ -290,14 +270,11 @@ def mine_liquidation(limit, excluded_blocks, excluded_hashes, rng):
 
 
 def _mint_or_auction_candidates(path, min_events=2):
-    """2026-09-22 fix: event_anchored_window only packs a tx into a window
-    when it shares a resource (same (contract,tokenId)/(to,selector)/(to))
-    with >=1 OTHER tx in the 15-block lookback. A block with exactly 1 mint/
-    auction event has no sibling to group with, so it can NEVER be captured
-    -- confirmed empirically (0/18 hits on unfiltered mint candidates).
-    total_events>=2 blocks are the only ones structurally reachable; ~28% of
-    mint blocks and ~22% of auction blocks qualify, still far more than the
-    per-category target."""
+    """event_anchored_window only packs a tx into a window when it shares a
+    resource (same (contract,tokenId)/(to,selector)/(to)) with >=1 OTHER tx in
+    the lookback. A block with exactly 1 mint/auction event has no sibling to
+    group with, so only blocks with total_events>=2 are used (~28% of mint
+    blocks and ~22% of auction blocks)."""
     raw = json.load(open(path, encoding="utf-8"))
     out = []
     for bn_str, meta in raw.items():
@@ -320,10 +297,8 @@ def mine_mint(limit, excluded_blocks, excluded_hashes, rng):
                 cands.append((h, int(bn_str)))
     rng.shuffle(cands)
     log(f"[mint] {len(blocks)} multi-event blocks / {len(cands)} candidate anchors available")
-    # 2026-09-22: measured ~10% hit rate (vs liquidation's ~65%) -- the
-    # anchor tx still needs a SIBLING within the same 15-block lookback to
-    # form a group, not just be in a >=2-event block; a much larger overfetch
-    # (comfortably covers a 10% rate with margin) is needed to reach target.
+    # About 10% of these anchors give a window (liquidations: ~65%), because the
+    # anchor tx needs a SIBLING on the same resource; hence the large overfetch.
     return mine_from_candidates("l34_mint", cands, limit, excluded_blocks, excluded_hashes, overfetch=15)
 
 
@@ -359,12 +334,9 @@ def main():
     out_path = Path(a.out)
 
     def write_category(tag, windows):
-        """Incremental write -- 2026-09-22 fix: the old all-at-the-end write
-        meant killing the process for ANY reason (even to fix a later
-        category) threw away every already-completed category's results,
-        since they only ever existed in memory. Each category now gets its
-        own file the moment it finishes, plus the combined file is
-        rewritten from whatever category files exist so far."""
+        """Incremental write: each category gets its own file the moment it
+        finishes, and the combined file is rewritten from the category files that
+        exist so far, so stopping the process keeps the completed categories."""
         cat_path = out_path.with_name(f"{out_path.stem}_{tag}{out_path.suffix}")
         with open(cat_path, "w", encoding="utf-8") as f:
             for w in windows:

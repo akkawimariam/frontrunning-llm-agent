@@ -2,10 +2,10 @@
 Overlap: protocols Aave V1, Aave V2, Compound (our Compound_V2); blocks 8,900,000 - 12,965,000 (Qin end = block 12965000,
 5 Aug 2021). dYdX is not scanned by us. Our scan covers selected windows only (s2_5 field `window`), so counts are not
 complete-coverage counts; shares are the comparable quantity.
-Our classes (health_factor.py, eth_call at B_{i-1}): FRONT_RUNNING = already liquidatable at B_{i-1} -> Qin front-running;
+Our classes (mining/liq_health_factors.py, eth_call at B_{i-1}): FRONT_RUNNING = already liquidatable at B_{i-1} -> Qin front-running;
 BACK_RUNNING = not liquidatable at B_{i-1} -> Qin back-running. Same rule as Qin §IV-B.
 L6/L7 placement: join of the aligned L6/L7 attack tx hashes with health_factors.json (transactionHash).
-usage: qin_comparison.py -> ../outputs/qin_comparison.json
+usage: compare_qin.py -> qin_comparison.json
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

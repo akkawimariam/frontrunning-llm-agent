@@ -1,23 +1,19 @@
 """Real-time pipeline of the deployed agent (Section 4.4.3), on the live chain (--live --minutes N) or on recorded blocks.
-The complete commands of the paper's runs are in evaluation/realtime_benchmark.py. Development history of the script:
+The complete commands of the paper's runs are in evaluation/realtime_benchmark.py.
 
-fastpipe5 on the LIVE chain. Based on:
-fastpipe5.py (2026-10-06) -- fastpipe4 + --skip-covered (windows contained in another checked window are skipped). Based on:
-fastpipe4.py (2026-10-06) -- fastpipe3 + batch tokenization + --warm GPU keep-alive. Based on:
-fastpipe3.py (2026-10-06) -- fastpipe2 + REAL-TIME PACING (each block released at its real timestamp) + priority
-scheduling (--policy fifo | a: attack-like windows first | ab: newest block first, then attack-like first) +
-time-to-alarm measurement. Based on:
-fastpipe2.py (2026-10-06) -- fastpipe.py + lean GPU messaging + start-up prefix pre-warm + optional prose drafting.
-
-  producer (CPU): replay recording (comms-free), build windows, cross-tip dedup, JSON-normalise, build prompt text and
-                  token ids with the same functions as ref_live / fastpath.prepare. Sends the GPU only
-                  (tip, digest, prefix-key, int32 token-id array); the prefix text once per new prefix; the full window
-                  goes straight to the post process (the GPU process never unpickles windows).
-  gpu      (main): all known prefixes pre-warmed at start-up (results/prefix_texts.json); fastpath verdict on the
-                  token ids (levers 3/4, --spec prose drafting); rare exact label-stop generate on the SAME ids.
-  post     (CPU): frozen feedback layer per answer; final decisions + block finish times.
+producer (CPU): fetch or replay the blocks, build windows, cross-tip dedup, JSON-normalise, build prompt text and token ids
+         with the same functions as ref_live / fastpath.prepare. Sends the GPU only (tip, digest, prefix-key, int32
+         token-id array); the prefix text once per new prefix; the full window goes straight to the post process (the GPU
+         process never unpickles windows).
+gpu      (main): all known prefixes pre-warmed at start-up (results/prefix_texts.json); fastpath verdict on the token ids;
+         rare exact label-stop generate on the SAME ids.
+post     (CPU): frozen feedback layer per answer; final decisions + block finish times.
 Per block: t_start = producer starts building it; t_end = post finalises its last window; gpu_busy = GPU time on it.
-usage: fastpipe2.py --range s9 --tips a,b --out results/x.jsonl [--early-digit] [--prose-label] [--spec]
+Recorded blocks are released at their real timestamps (--no-pace switches this off).
+
+Scheduling: --policy fifo (deployed) | a: attack-like windows first | ab: newest block first, then attack-like first |
+         edf, crit: deadline-based. --skip-covered: windows contained in another checked window are skipped. --warm: keep the
+         GPU clocked up between blocks.
 
 Latency measures of the deployed agent (all OFF unless given; evaluation/realtime_benchmark.py gives the full command):
   --reuse-receipts      builder: per-tx receipts served from the eth_getBlockReceipts calls it makes anyway;
@@ -192,7 +188,7 @@ def producer(rng, sel, q, q_post, go, sort_windows=False, pace=True, skip_path=N
             routed = 1 if content_router.route(w.get("transactions") or []) else 0
             newtx = 1 if any(str(x.get("blockNumber")) == str(t) for x in (w.get("transactions") or [])) else 0
             items.append((pkeys[ptext], np.asarray(ids, dtype=np.int32), d, routed * 2 + newtx))
-        if sort_windows:                                    # lever 6: neighbours share their opening tokens
+        if sort_windows:                                    # neighbours share their opening tokens
             items.sort(key=lambda it: (it[0], it[1].tolist()))
         for seq, (pk, arr, d, routed) in enumerate(items):
             q.put(("win", t, d, pk, arr, routed, seq))
@@ -262,7 +258,7 @@ def producer_live(minutes, q, q_post, go, sort_windows, skip_path, live_log, sto
     lg = open(live_log, "w", encoding="utf-8")
     CH = int(fixes.get("rpc_chunk_blocks") or 0); ch_saved, ch_n, ch_blocks = set(), 0, 0
 
-    def _save_chunk():                                # step 3: new RPC entries since the last chunk -> their own file
+    def _save_chunk():                                # new RPC entries since the last chunk -> their own file
         nonlocal ch_n
         with prov._lock:
             ks = [k for k in list(prov.store) if k not in ch_saved]
@@ -458,13 +454,13 @@ def main():
     ap.add_argument("--early-digit", action="store_true"); ap.add_argument("--prose-label", action="store_true")
     ap.add_argument("--spec", action="store_true")
     ap.add_argument("--fast-argmax", action="store_true"); ap.add_argument("--lcp", action="store_true")
-    ap.add_argument("--quote", action="store_true", help="lever 7: decide benign/digit in the main forward")
-    ap.add_argument("--overlap", action="store_true", help="lever 8: launch window i+1 before finishing window i")
-    ap.add_argument("--cpu-worker", action="store_true", help="lever 10: CPU side-worker takes small windows when idle")
+    ap.add_argument("--quote", action="store_true", help="decide benign/digit in the main forward")
+    ap.add_argument("--overlap", action="store_true", help="launch window i+1 before finishing window i")
+    ap.add_argument("--cpu-worker", action="store_true", help="CPU side-worker takes small windows when idle")
     ap.add_argument("--cpu-threads", type=int, default=4); ap.add_argument("--cpu-max-tokens", type=int, default=700)
     ap.add_argument("--metrics", action="store_true", help="sample GPU/CPU/RAM, count tokens, per block (measurement only)")
-    ap.add_argument("--prefetch", action="store_true", help="lever 9: fetch/unpack the next window while the GPU computes")
-    ap.add_argument("--compile", action="store_true", help="lever 10: torch.compile the fast-path forwards (needs triton-windows)")
+    ap.add_argument("--prefetch", action="store_true", help="fetch/unpack the next window while the GPU computes")
+    ap.add_argument("--compile", action="store_true", help="torch.compile the fast-path forwards (needs triton-windows)")
     ap.add_argument("--policy", default="fifo", choices=["fifo", "a", "ab", "edf", "crit"])
     ap.add_argument("--d-attack", type=float, default=4.0); ap.add_argument("--d-plain", type=float, default=20.0)
     ap.add_argument("--d-bg", type=float, default=40.0)
@@ -547,7 +543,7 @@ def main():
     torch.cuda.synchronize()
     ptexts, praw = {}, {}
     cpu = None
-    if a.cpu_worker:                                        # lever 10: same weights, exported once at start-up
+    if a.cpu_worker:                                        # same weights, exported once at start-up
         import cpu_worker, tempfile
         wdir = Path(os.environ.get("TEMP", tempfile.gettempdir())) / "claude_cpu_worker"; wdir.mkdir(exist_ok=True)
         wpath = wdir / "merged_weights.safetensors"
@@ -587,7 +583,7 @@ def main():
         m = ct._LABEL_DONE_RE.search(raw or "")
         return (str(ls._normalize_label(m.group(1))) if m else "parse_fail"), "exact", raw
 
-    def complete(item):                                     # lever 8: read a launched window's result
+    def complete(item):                                     # read a launched window's result
         t_, d_, h_, tv_, idl_, ids_ = item
         r_ = fv.finish(h_)
         if r_ is not None:
@@ -645,7 +641,7 @@ def main():
                 out[k_ + ("_max" if "rss" in k_ or "ram" in k_ else "_mean")] = round(max(vals) if ("rss" in k_ or "ram" in k_) else sum(vals) / len(vals), 2)
         return out
     go.set()
-    PF = []                                                 # lever 9: prefetched next message (at most one)
+    PF = []                                                 # prefetched next message (at most one)
 
     def _prefetch():
         if not PF:

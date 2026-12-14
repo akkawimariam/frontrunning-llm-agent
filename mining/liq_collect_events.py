@@ -1,12 +1,12 @@
 """
-Script 1 — Liquidation Event Collector (FINAL)
-===============================================
-ONLY script that touches the API.
+Script 1 — Liquidation Event Collector
+======================================
+The only event scan of the liquidation pipeline.
 Queries eth_getLogs for liquidation events on all three target protocols.
 Saves raw events + candidate block list to disk for Script 2.
 
 ═══════════════════════════════════════════════════════════════════════
-PROTOCOL CONTRACTS — independently verified via keccak256 computation
+PROTOCOL CONTRACTS — topics = keccak256 of the event signatures
 ═══════════════════════════════════════════════════════════════════════
 
   Aave V1  — 0x398ec7346dcd622edc5ae82352f02be94c62d119
@@ -23,10 +23,6 @@ PROTOCOL CONTRACTS — independently verified via keccak256 computation
     Topic  : 0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be37335533e005286
     Deployed : December 2020 (~block 11,362,579)
     Note   : Single proxy — all V2 liquidations emitted here.
-             KNOWN BUG (fixed): original wrong topic was
-             0xe413a321e8681d831f4dbccbeca18d89168b5d5f7a94c9dfc06b26b5e27c9d8d
-             (typo at position 22). Correct topic above verified by
-             independent keccak256 computation.
 
   Compound V2 — NO address filter (topic-only scan)
     Event  : LiquidateBorrow(address,address,uint256,address,uint256)
@@ -165,7 +161,7 @@ MIN_EVENTS_PER_BLOCK = 1
 
 # ─────────────────────────────────────────────────────────────
 # PROTOCOL DEFINITIONS
-# Addresses and topic hashes independently verified by keccak256.
+# Topic hashes are the keccak256 of the event signatures.
 # ─────────────────────────────────────────────────────────────
 
 # Aave V1 LendingPool — single proxy, all liquidations emitted here
@@ -179,9 +175,6 @@ AAVE_V1_TOPIC   = "0x56864757fd5b1fc9f38f5f3a981cd8ae512ce41b902cf73fc506ee369c6
 AAVE_V2_ADDRESS = "0x7d2768de32b0b80b7a3454c06bdac94a69ddc7a9"
 AAVE_V2_TOPIC   = "0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be37335533e005286"
 # keccak256("LiquidationCall(address,address,address,uint256,uint256,address,bool)")
-# IMPORTANT: A previous version of this script used the wrong topic:
-#   WRONG: 0xe413a321e8681d831f4dbccbeca18d89168b5d5f7a94c9dfc06b26b5e27c9d8d
-# The correct topic above was independently verified by keccak256 computation.
 
 # Compound V2 — NO address filter; LiquidateBorrow emitted by each cToken
 COMPOUND_V2_TOPIC = "0x298637f684da70674f26509b10f07ec2fbc77a335ab1e7d6215a4b2484d8bb52"
@@ -220,12 +213,12 @@ SCAN_JOBS: List[Tuple[str, str, Optional[str], str, int, int]] = [
     ("MAY_2021",  "Aave_V2",     AAVE_V2_ADDRESS,  AAVE_V2_TOPIC,    12_000_000, 12_650_000),
     ("MAY_2021",  "Compound_V2", None,              COMPOUND_V2_TOPIC,12_000_000, 12_650_000),
 
-    # ── NEW: Mid 2021 gap (Jun–Nov 2021) ──────────────────────
+    # ── Mid 2021 gap (Jun–Nov 2021) ──────────────────────
     ("MID_2021",  "Aave_V1",     AAVE_V1_ADDRESS,  AAVE_V1_TOPIC,    12_650_000, 13_500_000),
     ("MID_2021",  "Aave_V2",     AAVE_V2_ADDRESS,  AAVE_V2_TOPIC,    12_650_000, 13_500_000),
     ("MID_2021",  "Compound_V2", None,              COMPOUND_V2_TOPIC,12_650_000, 13_500_000),
 
-    # ── NEW: Early 2022 gap (Dec 2021–May 2022) ───────────────
+    # ── Early 2022 gap (Dec 2021–May 2022) ───────────────
     ("EARLY_2022","Aave_V1",     AAVE_V1_ADDRESS,  AAVE_V1_TOPIC,    13_500_000, 14_850_000),
     ("EARLY_2022","Aave_V2",     AAVE_V2_ADDRESS,  AAVE_V2_TOPIC,    13_500_000, 14_850_000),
     ("EARLY_2022","Compound_V2", None,              COMPOUND_V2_TOPIC,13_500_000, 14_850_000),
@@ -482,8 +475,7 @@ class EventAccumulator:
       - tx_hashes: set of transaction hashes involved
       - total_events: count of liquidation events
 
-    The 'windows' field was added vs the draft version so that Script 3's
-    _mining_meta.source can tag each detected attack with its originating
+    The 'windows' field tags each detected attack with its originating
     crash window for temporal analysis and per-window reporting.
     """
     def __init__(self):
@@ -491,7 +483,7 @@ class EventAccumulator:
         self._events:     List[Dict] = []
         self._block_data: Dict[int, Dict] = defaultdict(lambda: {
             "protocols":    set(),
-            "windows":      set(),   # NEW vs draft — tracks crash window per block
+            "windows":      set(),   # crash window(s) per block
             "tx_hashes":    set(),
             "total_events": 0,
         })
@@ -846,7 +838,7 @@ def run():
     log.info(f"    {EVENTS_FILE}")
     log.info(f"    {CANDIDATES_FILE}")
     log.info(f"    {STATS_FILE}")
-    log.info(f"  Next step: run s2_liquidation_block_fetcher.py")
+    log.info(f"  Next step: run liq_fetch_blocks.py")
     log.info(f"  REMINDER: Script 2 must expand candidates by ±4 adjacent blocks.")
     log.info("=" * 70)
 

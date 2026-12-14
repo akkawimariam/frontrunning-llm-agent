@@ -90,9 +90,8 @@ GASCLONE_NONREVERT_RATIO = 1.02  # non-reverting victim: only if gas match <=2%
 
 _BLOCK_RECEIPT_CACHE: "OrderedDict[int, Dict[str, dict]]" = None  # type: ignore
 
-# ---- swap-pool family (live feedback-loop cycle 2, 9 Oct 2026). OFF by default so training / replay windows are
-# unchanged; the live pipeline turns it on with env EA_SWAP_POOL=1. Live trials 1-3: about half of the real
-# sandwiches never reached any window because the front leg, the victim and the back leg share no token / contract /
+# ---- swap-pool family. OFF by default, so training / replay windows do not use it; the live pipeline turns it on
+# with env EA_SWAP_POOL=1. The front leg, the victim and the back leg of a sandwich often share no token / contract /
 # sender group that the other families key on -- they only share the DEX POOL. Groups transactions that swap on the
 # same pool in the same block; for every actor (same sender, or the same non-router contract) with two or more swaps
 # on that pool, one window from its first to its last swap (the model still decides the label).
@@ -385,23 +384,19 @@ def build_event_anchored_windows(
     windows: List[Dict] = []
     seen: Set[frozenset] = set()
 
-    # Flat set of hashes carrying a real oracle AnswerUpdated log (already
-    # computed above from receipts already fetched -- zero extra RPC).
-    # 2026-09-28: attached onto the tx dict below as a plain bool flag so a
-    # LIVE structural check (confidence_gate's staged L6 referential check)
-    # can verify a claimed oracle_tx without re-fetching receipts. Purely
-    # additive -- does not change which windows get built or any label.
+    # Flat set of hashes carrying a real oracle AnswerUpdated log (computed
+    # above from receipts already fetched -- zero extra RPC). Attached onto
+    # the tx dict below as a bool flag, so that confidence_gate can verify a
+    # claimed oracle_tx without re-fetching receipts. Does not change which
+    # windows get built or any label.
     _oracle_hashes: Set[str] = set()
     for _hs in oracle_tx_by_block.values():
         _oracle_hashes |= _hs
 
     # Same idea for real Aave/Compound liquidation EVENT logs (LIQ_TOPICS),
-    # already collected into liq_hashes above from the same receipts scan.
-    # 2026-09-28: RPC-validated as the real signal for L6/L7 (60/60 real
-    # ground-truth liquidation txs carry this log; the outer call SELECTOR
-    # matched only 6/3418 -- real liquidation bots dispatch through opaque
-    # proxy contracts, so checking the call's own selector was nearly
-    # useless. See memory feedback-loop-design.md.
+    # collected into liq_hashes above from the same receipts scan. The outer
+    # call selector is not used because liquidation bots dispatch through
+    # opaque proxy contracts (see confidence_gate).
     _liq_event_hashes: Set[str] = set(liq_hashes)
 
     def _mk_tx(h: str) -> Optional[dict]:
@@ -624,11 +619,11 @@ def build_event_anchored_windows(
 
         if not succ or not fail:
             continue
-        # MEASURED (L3, 54 previously-missed cases): among successful same-key
-        # txs within VICTIM_SPAN blocks of the victim, the real attacker is the
-        # HIGHEST gasPrice one 28% of the time, in the top 3 for 57%, top 6 for
-        # 72%. Proximity / tx-ordering ranks are useless here (median rank ~90).
-        # So: pure gas-price-descending, take the top K as candidate attackers.
+        # Candidate attackers: pure gas-price-descending, top K. On 54 labelled
+        # L3 cases the attacker was the HIGHEST gasPrice tx among the successful
+        # same-key txs within VICTIM_SPAN blocks of the victim in 28%, in the
+        # top 3 in 57% and in the top 6 in 72%; proximity / tx order is not
+        # informative here (median rank ~90).
         GAS_TOPK = 15
         succ_by_gas = sorted(succ, key=lambda h: -_gas_price(lean[h]))
         for f in fail[:MAX_VICTIMS_PER_GROUP]:

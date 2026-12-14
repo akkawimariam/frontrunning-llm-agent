@@ -3,7 +3,7 @@
 Blocks: the full blocks (all transactions + receipts) the mint detector used, kept in
   thesis not needed/nft_s2_blocks_output/blocks/mint-auction-punk.zip (prefix mint/); all 1,978 L3 blocks are there.
 Project mint: a call of purchase(uint256 projectId) (selector efef39a1) or purchaseTo(address, uint256 projectId)
-  (891407c0) on any ArtBlocks minter, as in phase9_only_mint_detector.py. An L3 attacker / victim tx whose calldata
+  (891407c0) on any ArtBlocks minter, as in mining/nft_mint_sniping.py. An L3 attacker / victim tx whose calldata
   does not decode (e.g. a bot contract) gets the project of the case's token id (token id // 1,000,000).
 Groups, per (block, project) that holds at least one L3 attacker or victim tx:
   attacker  = L3 attacker txs (distinct hashes)

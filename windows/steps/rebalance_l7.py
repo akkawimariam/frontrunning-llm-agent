@@ -1,22 +1,18 @@
-"""Rebalance L7's train/val/test share (2026-09-22 consistency-check fix).
+"""Rebalance L7's train/val/test share.
 
-Found: L7 is 8.91% of train but only 7.51%/7.41% of val/test (every other
-label is within 0.5pp across splits). Traced back through v7/v10/v11/v12 --
-present unchanged since before this session, not something the recent
-role-fix/discovery-match work introduced.
+Before this step L7 is 8.91% of train but 7.51%/7.41% of val/test (every other
+label is within 0.5pp across splits).
 
-Fix: move whole windows (never split a window) between splits so all three
+Method: move whole windows (never split a window) between splits so all three
 land on the same global L7 ratio, while keeping each split's TOTAL size
-exactly fixed (swap L7-for-non-L7 both ways). Leakage safety: grouping_key
-(block_start/block_end) already crosses splits for 290/14134 keys in the
-current data (pre-existing, not this script's concern) -- but this script
-only ever MOVES a window whose grouping_key is a GLOBAL SINGLETON (appears
-in exactly one window in the entire dataset), so it cannot possibly create
-a new cross-split leak or break up an existing cluster.
+exactly fixed (swap L7-for-non-L7 both ways). Leakage safety: the grouping_key
+(block_start/block_end) of 290 of 14,134 keys already occurs in two splits in the
+input; this script only ever MOVES a window whose grouping_key is a GLOBAL
+SINGLETON (appears in exactly one window in the entire dataset), so it cannot
+create a new cross-split leak or break up an existing cluster.
 
 In:  final_merged_splits_v12_roles_fixed/{train,val,test}_final_merged.json
-Out: final_merged_splits_v13_l7_rebalanced/{train,val,test}_final_merged.json
-"""
+Out: final_merged_splits_v13_l7_rebalanced/{train,val,test}_final_merged.json"""
 from __future__ import annotations
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))

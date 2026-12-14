@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """
-Script 3 — NFT Buy Displacement Detector (Method B — Standalone)
+Script 3 — NFT Buy Displacement Detector
 =============================================================
-Detection Method B: Event-index-driven displacement detector.
-Standalone version — displacement only.
-Mint sniping and suppression detection are handled by separate scripts:
-  - phase3_mint_sniper_detector.py
-  - phase3_suppression_scanner.py
+Event-index-driven displacement detector (displacement only; mint sniping is
+handled by nft_mint_sniping.py).
 
 Block range studied: ~12,000,000 – 15,537,394 (Apr 2021 – Sep 2022, pre-merge)
 Collections: BAYC, MAYC, Azuki, CloneX, Otherdeed, Wrapped CryptoPunks, ArtBlocks
@@ -154,22 +151,22 @@ BLOCK_RANGE_START = 12_000_000
 BLOCK_RANGE_END   = 15_537_394
 
 # ============================================================
-# VERIFIED CONTRACT ADDRESSES
-# All verified — Blur excluded (launched Oct 2022, post block range)
+# CONTRACT ADDRESSES
+# Blur excluded (launched Oct 2022, post block range)
 # ============================================================
-# Verified on Etherscan and OpenSea canonical deployment table.
+# Source: Etherscan and OpenSea canonical deployment table.
 # Seaport 1.6 excluded: deployed after study range (block 15,537,394).
-# X2Y2 has a single exchange contract only — unverified 0xd112466 removed.
+# X2Y2 has a single exchange contract only.
 NFT_MARKETPLACES: Set[str] = {
     "0x7be8076f4ea4a4ad08075c2508e481d6c946d12b",  # OpenSea Wyvern v1
     "0x7f268357a8c2552623316e2562d90e642bb538e5",  # OpenSea Wyvern v2
     "0x00000000006c3852cbef3e08e8df289169ede581",  # OpenSea Seaport 1.1
     "0x00000000000006c7676171937c444f6bde3d6282",  # OpenSea Seaport 1.2
-    "0x0000000000000ad24e80fd803c6ac37206a45f15",  # OpenSea Seaport 1.3  [FIX: was wrong addr]
+    "0x0000000000000ad24e80fd803c6ac37206a45f15",  # OpenSea Seaport 1.3
     "0x00000000000001ad428e4906ae43d8f9852d0dd6",  # OpenSea Seaport 1.4
     "0x00000000000000adc04c56bf30ac9d3c0aaf14dc",  # OpenSea Seaport 1.5
     "0x59728544b08ab483533076417fbbb2fd0b17ce3a",  # LooksRare Exchange v1
-    "0x74312363e45dcaba76c59ec49a7aa8a65a67eed3",  # X2Y2 Exchange       [FIX: corrected address]
+    "0x74312363e45dcaba76c59ec49a7aa8a65a67eed3",  # X2Y2 Exchange
 }
 
 # Buy displacement scope only — ArtBlocks excluded.
@@ -238,12 +235,12 @@ SEAPORT_SELECTORS: Set[str]   = {"fb0f3ee1", "00000000", "e992b9b4"}
 LOOKSRARE_SELECTORS: Set[str] = {"4425c7e0"}
 
 # Mint selectors — token_id_offset relative to data section (after selector)
-# mint(address) [6a627842] takes an address param not a token ID → None [Fix B-5]
+# mint(address) [6a627842] takes an address param not a token ID → None
 MINT_FUNCTION_ABIS: Dict[str, Dict] = {
     "a0712d68": {"name": "mint",   "token_id_offset": 0},
     "40c10f19": {"name": "mintTo", "token_id_offset": 32},
     "449a52f8": {"name": "claim",  "token_id_offset": 0},
-    "6a627842": {"name": "mint",   "token_id_offset": None},  # mint(address) [Fix B-5]
+    "6a627842": {"name": "mint",   "token_id_offset": None},  # mint(address)
 }
 
 # ============================================================
@@ -403,7 +400,7 @@ class StreamWriter:
         is_cross    = entry.get("is_cross_block", False)
         token_id    = entry.get("method_b_metadata", {}).get("token_id", 0)
         nft_contract= entry.get("_mining_meta", {}).get("nft_contract", "")
-        # FIX: include token_id and nft_contract — two different tokens displaced
+        # Include token_id and nft_contract — two different tokens displaced
         # in the same block by the same attacker/victim are independent events
         pair_key = (attacker, victim, block, is_cross, token_id, nft_contract)
         if pair_key in self._seen_pairs:
@@ -520,7 +517,7 @@ def _decode_revert_message(data_hex: str) -> str:
         return ""
 
 # ============================================================
-# ABI DECODING FOR VICTIM IDENTIFICATION [Fix B-1]
+# ABI DECODING FOR VICTIM IDENTIFICATION
 # ============================================================
 def _read_word_from_data(data: str, byte_offset: int) -> Optional[str]:
     """
@@ -549,7 +546,6 @@ def _decode_seaport_intent(data: str) -> Dict:
       0 (ETH→ERC721):   NFT = offerToken (192), tokenId = offerIdentifier (224)
       2 (ERC20→ERC721): NFT = considerationToken (32), tokenId = considerationIdentifier (64)
       4 (ERC721→ERC20): NFT = offerToken (192), tokenId = offerIdentifier (224)
-    [Fix B-1]
     """
     result = {"nft_contract": None, "token_id": None, "function_name": "fulfillBasicOrder"}
     zero = "0x" + "0" * 40
@@ -582,7 +578,7 @@ def _decode_seaport_intent(data: str) -> Dict:
             if tid > 0:
                 result["token_id"] = tid
             elif tid == 0:
-                # FIX: check nft_contract before the COLLECTIONS_WITH_TOKEN_ZERO lookup
+                # Check nft_contract before the COLLECTIONS_WITH_TOKEN_ZERO lookup
                 # to avoid None-in-set check when contract decoding failed
                 nft = result.get("nft_contract")
                 if nft is not None and nft in COLLECTIONS_WITH_TOKEN_ZERO:
@@ -601,7 +597,6 @@ def _decode_looksrare_intent(data: str) -> Dict:
       data byte 32: OM = offset to MakerOrder body
 
     Token ID at data[OT + 96], NFT contract at data[OM + 64].
-    [Fix B-1]
     """
     result = {"nft_contract": None, "token_id": None, "function_name": "executeTakerBid"}
     zero = "0x" + "0" * 40
@@ -866,7 +861,7 @@ def build_transfer_index(events_path: str) -> Dict[Tuple[str, int], List[Transfe
                 continue
             token_id  = _hex_to_int(topics[1])   # punkIndex
             from_addr = _taddr(2)                 # seller (fromAddress)
-            to_addr   = _taddr(3)                 # buyer  (toAddress)  [FIX: was _taddr(1)]
+            to_addr   = _taddr(3)                 # buyer  (toAddress)
         else:
             skipped_no_id += 1
             continue
@@ -1219,8 +1214,8 @@ def assign_detection_tier(core: Dict, optional: Dict,
         confirming.append("attacker_received_nft")
     if optional.get("same_nft_contract"):
         confirming.append("same_nft_contract")
-    # FIX: same_target_contract was computed but never scored — attacker and victim
-    # using the exact same marketplace contract strengthens the displacement case
+    # same_target_contract: attacker and victim using the exact same marketplace
+    # contract strengthens the displacement case
     if optional.get("same_target_contract"):
         confirming.append("same_target_contract")
 
@@ -1425,7 +1420,7 @@ def find_victim_candidates(
     (nft_contract, token_id).
 
     Searches the attacker's own block (offset=0, same-block) plus the next
-    VICTIM_WINDOW_BLOCKS forward blocks (offset=1..N). [Fix B-2]
+    VICTIM_WINDOW_BLOCKS forward blocks (offset=1..N).
 
     For offset=0: reuses attacker_block_data if provided to avoid double file read.
 
@@ -1437,12 +1432,12 @@ def find_victim_candidates(
     attacker_addr  = attacker_entry["to_addr"]
     victims = []
 
-    for offset in range(0, VICTIM_WINDOW_BLOCKS + 1):  # [Fix B-2] starts at 0
+    for offset in range(0, VICTIM_WINDOW_BLOCKS + 1):  # starts at 0
         victim_bn = attacker_block + offset
         if victim_bn > BLOCK_RANGE_END:
             break
 
-        # Reuse already-loaded block data for same-block (offset=0) [Fix B-2]
+        # Reuse already-loaded block data for same-block (offset=0)
         if offset == 0 and attacker_block_data is not None:
             block_data = attacker_block_data
             should_del = False
@@ -1496,7 +1491,7 @@ def find_victim_candidates(
             # Reject if contract unknown AND token unknown (nothing to match on)
             if contract_match is None and token_match is not True:
                 continue
-            # KEY FIX: if token_id WAS decoded from victim calldata and it does
+            # If token_id WAS decoded from victim calldata and it does
             # NOT match the attacker's confirmed token_id, reject.
             # This eliminates victims who were trying to buy a different token
             # in the same collection — the dominant false positive for Wyvern.
@@ -1625,7 +1620,7 @@ def _verify_pair(
         return None, {"reason": "core_failed:same_sender",
                       "block": victim_block, "a_hash": a_hash, "v_hash": v_hash}
 
-    # 2. Attacker before victim — use known block numbers, not tx.blockNumber field [Fix B-3]
+    # 2. Attacker before victim — use known block numbers, not tx.blockNumber field
     if victim_block > attacker_block:
         attacker_before = True   # cross-block: attacker is in earlier block by construction
     elif victim_block == attacker_block:
@@ -1644,15 +1639,13 @@ def _verify_pair(
         return None, {"reason": "core_failed:victim_not_marketplace",
                       "block": victim_block, "a_hash": a_hash, "v_hash": v_hash}
 
-    # 4. Gas ordering
-# 4. Gas ordering — Torres et al. H2
+    # 4. Gas ordering — Torres et al. H2 (NFT-adapted: >= not strict >)
     # H2 applies ONLY to same-block pairs: attacker and victim compete in the
     # mempool simultaneously, attacker wins by paying higher gas.
     # For cross-block pairs, the attacker already succeeded before the victim
     # submitted — there is no gas race. H2 is structurally inapplicable.
     # Cross-block pairs are confirmed by: Transfer log match + victim failure
-    # + tight time window (N+3). This is documented as an NFT adaptation.
-    # 4. Gas ordering — Torres et al. H2 (NFT-adapted: >= not strict >)
+    # + tight time window (N+3).
     gas_ok = h_gas_ordering_confirmed(a_tx, v_tx, a_r, v_r, eff_result)
     if not gas_ok:
         return None, {"reason": "core_failed:gas_ordering_not_confirmed",
@@ -1706,7 +1699,7 @@ def _verify_pair(
         if to_addr_lg != attacker_addr:
             continue
         # Get token_id from topic[3] if present, else from data field
-        # FIX: handle 3-topic ERC-721 where tokenId is in data, not indexed
+        # Handle 3-topic ERC-721 where tokenId is in data, not indexed
         if len(topics) >= 4:
             t_id_val = _hex_to_int(topics[3])
         else:
@@ -1916,7 +1909,7 @@ class Stats:
             "rejection_reasons":              defaultdict(int),
             "wash_trade_suspects":            0,
             "missing_attacker_blocks":        0,
-            "victims_capped":                 0,   # FIX: tracks hits of MAX_VICTIMS_PER_TRANSFER
+            "victims_capped":                 0,   # hits of MAX_VICTIMS_PER_TRANSFER
             "started_at":                     datetime.now().isoformat(),
         }
         self.tier_dist:          Counter = Counter()
@@ -2085,7 +2078,7 @@ def run(limit: int = 0, reset: bool = False):
                 # Search for victim candidates in forward window (offset 0..N)
                 victim_candidates = find_victim_candidates(
                     nft_contract, token_id, attacker_entry, BLOCKS_BUY_DIR,
-                    attacker_block_data=a_block_data)  # [Fix B-2] reuse loaded block
+                    attacker_block_data=a_block_data)  # reuse loaded block
                 stats.inc("victim_candidates_found", len(victim_candidates))
                 if len(victim_candidates) >= MAX_VICTIMS_PER_TRANSFER:
                     stats.inc("victims_capped")

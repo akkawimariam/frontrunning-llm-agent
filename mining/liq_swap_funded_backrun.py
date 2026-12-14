@@ -1,5 +1,5 @@
 """
-phase3_detector2a_atomic_sandwich.py
+Swap-funded / atomic liquidation sandwich detector (label 7)
 ═══════════════════════════════════════════════════════════════════════════════
 Detector 2A — ATOMIC_LIQUIDATION_SANDWICH  (Insertion / Label 1)
 
@@ -29,7 +29,7 @@ Literature basis
             This pattern's detection heuristics are new, operationalized from
             Werner's conceptual description — NOT derived from Torres H1–H6.
 
-IMPORTANT — scope note carried over from Detector 1:
+Scope note:
   Unlike Pattern 1 (displacement), this pattern does NOT suffer from the
   proxy-routed-revert blind spot. The liquidation event log is emitted by a
   SUCCESSFUL transaction (the atomic sandwich either fully succeeds or fully
@@ -48,7 +48,7 @@ Design decisions
     in an ERC-20 Transfer that is structurally a leg of a PRE-liquidation swap
     (Transfer from/to the swap pool contract address), not merely nearby in log order.
 
-  Token wrapper resolution (reviewer critique fix): the liquidation log emits
+  Token wrapper resolution: the liquidation log emits
   the UNDERLYING asset address (e.g. WETH), but the DEX swap may move the
   wrapped version (aWETH/cETH) if the attacker routes through a lending-token
   intermediate step. WRAPPER_TO_UNDERLYING resolves both directions so H3 does
@@ -93,29 +93,22 @@ Output schema (one JSON entry per detection)
       "H7_not_already_liquidatable": bool,  # GATE: health factor at B_{i-1} must be BACK_RUNNING (or NOT_IN_INDEX)
       "h7_hf_classification":     str,   # BACK_RUNNING | FRONT_RUNNING | NOT_IN_INDEX | MISSING_BORROWER
       "suspected_reason":         str,   # repayment_route_signal | ""
-      "h_oracle_pool_type_informational": str,  # uniswap_v2|non_uniswap_v2|n/a — [RESTORED-BASE EDIT]
+      "h_oracle_pool_type_informational": str,  # uniswap_v2|non_uniswap_v2|n/a
     }
   }
 
 ═══════════════════════════════════════════════════════════════════════════════
 
-[RESTORED-BASE EDIT — see project notes]
-This file is the original H6-gated two-tier implementation (CONFIRMED requires
-H6_repayment_route_signal == False; SUSPECTED otherwise), restored as the base
-after a later "single-tier, everything informational" revision was found to
-inflate CONFIRMED with cases the project's own H6 heuristic flags as likely
-liquidation-arb repayment routing rather than Werner-style manipulation.
-One informational-only field was ported forward from that later revision:
-h_oracle_pool_type_informational (Compound oracle-architecture plausibility
-check). It does not gate H1-H6 or the tier assignment below.
-H8 price-impact-ratio was NOT ported — it requires liquidated-amount data
-this file's liquidation-log decoder doesn't extract; left out rather than
-implemented with guessed/wrong values.
+[TIERS]
+CONFIRMED requires H6_repayment_route_signal == False; SUSPECTED otherwise, because H6 flags likely liquidation-arbitrage
+repayment routing rather than Werner-style manipulation.
+h_oracle_pool_type_informational (Compound oracle-architecture plausibility check) does not gate H1-H6 or the tier.
+A price-impact ratio is not computed: it requires liquidated-amount data that the liquidation-log decoder doesn't extract.
 
 [H7 HEALTH-FACTOR GATE]
 FRONT_RUNNING at B_{i-1} contradicts the forced-atomic claim (swap did not
 manufacture the opportunity). H7 rejects FRONT_RUNNING; keeps BACK_RUNNING
-and NOT_IN_INDEX (same policy as the former filter_2PA_by_health.py post-pass).
+and NOT_IN_INDEX.
 ═══════════════════════════════════════════════════════════════════════════════
 """
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
@@ -179,23 +172,16 @@ COMPOUND_CTOKENS: Set[str] = {
 ALL_PROTOCOL_CONTRACTS: Set[str] = {AAVE_V1_ADDRESS, AAVE_V2_ADDRESS} | COMPOUND_CTOKENS
 
 # ─────────────────────────────────────────────────────────────
-# [RESTORED-BASE EDIT] Compound oracle-architecture check, ported from the
-# later "reviewer critique" revision as an INFORMATIONAL-ONLY diagnostic.
-# Does NOT gate tier (CONFIRMED/SUSPECTED logic below is unchanged from
-# this file's original H6-gated two-tier design).
+# Compound oracle-architecture check, INFORMATIONAL ONLY (does not gate the tier).
 # Aave (V1/V2): off-chain Chainlink is the oracle for both versions — no
 # on-chain pool is ever "the oracle", so the check is n/a for Aave.
 # Compound: its Open Price Feed anchor mechanism is Uniswap-V2-only
-# (verified against compound-finance/open-oracle's UniswapAnchoredView.sol).
+# (UniswapAnchoredView.sol in compound-finance/open-oracle).
 # A pre-liq swap on a non-Uniswap-V2 pool (Curve/Balancer/V3) could not have
 # moved Compound's actual price feed, so even if H3 matches, the
 # manipulation story for Compound cases is architecturally implausible.
-# NOTE: H8 price-impact-ratio was deliberately NOT ported here — it needs
-# liquidated-collateral/debt amounts that this file's liquidation-log
-# decoder does not extract. Adding it without that data would produce
-# silently wrong numbers, so it's left out rather than faked.
 # ─────────────────────────────────────────────────────────────
-# (COMPOUND_ANCHOR_CAPABLE_SWAP_TOPICS moved below, after TOPIC_UNISWAP_V2_SWAP is defined)
+# (COMPOUND_ANCHOR_CAPABLE_SWAP_TOPICS is defined below, after TOPIC_UNISWAP_V2_SWAP)
 
 
 def _oracle_pool_type_informational(protocol: str, matched_swap_logs: List[Dict]) -> str:
@@ -216,8 +202,7 @@ def _oracle_pool_type_informational(protocol: str, matched_swap_logs: List[Dict]
 # TOKEN WRAPPER → UNDERLYING LOOKUP
 # Resolves aToken/cToken addresses to their underlying asset so H3 does not
 # spuriously fail when a DEX swap moves the wrapped version of the collateral
-# instead of the raw underlying. [Reviewer critique fix — see module docstring]
-# Verified via Aave V2 official docs / cryptotalk API and Compound GitHub.
+# instead of the raw underlying. Sources: Aave V2 official docs / API and Compound GitHub.
 # ─────────────────────────────────────────────────────────────
 
 WRAPPER_TO_UNDERLYING: Dict[str, str] = {
@@ -283,8 +268,7 @@ TOPIC_AAVE_V2_LIQ   = "0xe413a321e8681d831f4dbccbca790d2952b56f977908e45be373355
 TOPIC_COMPOUND_LIQ  = "0x298637f684da70674f26509b10f07ec2fbc77a335ab1e7d6215a4b2484d8bb52"
 ALL_LIQ_TOPICS: Set[str] = {TOPIC_AAVE_V1_LIQ, TOPIC_AAVE_V2_LIQ, TOPIC_COMPOUND_LIQ}
 
-# DEX swap event topics — verified by independent keccak256 computation.
-# [Lessons Learned: never hardcode topic hashes from memory]
+# DEX swap event topics (keccak256 of the event signatures)
 TOPIC_UNISWAP_V2_SWAP            = "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822"
 COMPOUND_ANCHOR_CAPABLE_SWAP_TOPICS: Set[str] = {TOPIC_UNISWAP_V2_SWAP}
 TOPIC_UNISWAP_V3_SWAP            = "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67"
@@ -530,8 +514,7 @@ CURVE_POOL_COINS: Dict[str, Dict[str, List[str]]] = {
 # ERC-20 Transfer event — used to extract which tokens moved during the swap
 TOPIC_ERC20_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 
-# Flash loan provider topics — all re-verified against official GitHub source
-# after an initial wrong guess for Aave V2 and Balancer V2 was caught and fixed.
+# Flash loan provider topics (event signatures from the providers' official GitHub sources)
 TOPIC_AAVE_V1_FLASHLOAN     = "0xad4daf91ba7261ab19c575ffb8e4d028bf1f7fc20c9440fafbc2473486ae565a"
 TOPIC_AAVE_V2_FLASHLOAN     = "0x631042c832b07452973831137f2d73e395028b44b250dedc5abb0ee766e168ac"
 TOPIC_BALANCER_V2_FLASHLOAN = "0x0d7d75e01ab95780d3cd1c8ec0dd6c2ce19e3a20427eec8bf53283b6fb8e95f0"
@@ -593,16 +576,13 @@ def get_effective_gas_price(tx: Dict, receipt: Dict) -> int:
 
 
 # ─────────────────────────────────────────────────────────────
-# COMPOUND LOG DECODER  (same fix as Detector 1 — shared bug, shared fix)
+# COMPOUND LOG DECODER
 # ─────────────────────────────────────────────────────────────
 
 def decode_compound_log(log_entry: Dict) -> Dict[str, str]:
-    """
-    Decode Compound LiquidateBorrow log. NO indexed params — everything in data.
+    """Decode Compound LiquidateBorrow log. NO indexed params — everything in data.
     Data layout: liquidator[0:64] | borrower[64:128] | repayAmount[128:192]
-                 | cTokenCollateral[192:256] | seizeTokens[256:320]
-    [BUG FIX carried from Detector 1: collateral is at offset 192, not 64.]
-    """
+                 | cTokenCollateral[192:256] | seizeTokens[256:320]"""
     data = log_entry.get("data", "")
     if data.startswith("0x"):
         data = data[2:]
@@ -635,12 +615,9 @@ def decode_aave_liq_log(log_entry: Dict, protocol: str) -> Dict[str, str]:
 # ─────────────────────────────────────────────────────────────
 
 def find_liquidation_log(receipt: Dict) -> Optional[Tuple[Dict, str, int]]:
-    """
-    Find the liquidation event log in a receipt, if any.
-    Returns (decoded_dict, protocol_name, log_index) or None.
-    CHANGED: now also returns the log's own logIndex, needed for the new
-    H4 ordering gate (swap-before-liquidation check).
-    """
+    """Find the liquidation event log in a receipt, if any.
+    Returns (decoded_dict, protocol_name, log_index) or None. The log's own logIndex is needed for the H4 ordering gate
+    (swap-before-liquidation check)."""
     for log_entry in (receipt.get("logs") or []):
         topics = log_entry.get("topics", [])
         if not topics:
@@ -819,14 +796,8 @@ def get_transfer_token_addresses_near(
     swap_logs: List[Dict],
     window: int = 3,
 ) -> Set[str]:
-    """
-    DEPRECATED / UNUSED — retained for thesis methodology documentation only.
-
-    Superseded by get_transfer_tokens_for_swap_pools(), which matches Transfer
-    logs structurally (from/to equals pool address) instead of logIndex proximity.
-    See module history: this function fixed the unscoped-receipt H3 bug but still
-    admitted unrelated nearby swaps; pool-address matching is the current H3 logic.
-    """
+    """UNUSED: matches Transfer logs by logIndex proximity. H3 uses get_transfer_tokens_for_swap_pools(), which matches them
+    structurally (from/to equals the pool address) and so does not admit unrelated nearby swaps."""
     swap_indices = sorted(
         _hex_to_int(lg.get("logIndex"))
         for lg in swap_logs
@@ -978,11 +949,8 @@ def load_health_factor_index(path: str) -> Dict[Tuple[int, str], str]:
 
 
 def load_candidate_block_numbers() -> List[int]:
-    """
-    Candidate blocks from Script 1 (authoritative list).
-    Falls back to on-disk fetch_type / legacy protocols metadata only if S1
-    file is missing.
-    """
+    """Candidate blocks from liq_collect_events.py (authoritative list). Falls back to the on-disk fetch_type / protocols
+    metadata only if that file is missing."""
     if os.path.exists(S1_CANDIDATES_FILE):
         with open(S1_CANDIDATES_FILE, encoding="utf-8") as f:
             return sorted(int(k) for k in json.load(f).keys())
@@ -1092,26 +1060,19 @@ def _detect_repayment_route_signal(
     transfer_tokens: Set[str],
     token_legs: Dict[str, Set[str]],
 ) -> bool:
-    """
-    H6 (informational / tiering signal):
-    Detect likely "repayment route" shape in pre-liquidation swaps.
+    """H6 (tiering signal):
+    Detect a likely "repayment route" shape in pre-liquidation swaps.
 
-    [NOT sourced from Torres/Werner/Qin — engineering heuristic, justified by
-    AMM pool-leg mechanics: collateral sold into pool (transfer_to_pool) plus
-    debt asset bought from pool (transfer_from_pool) = inventory-routing signal,
-    distinct from Werner-style price-manipulation sandwiches.]
+    NOT sourced from Torres/Werner/Qin; an engineering heuristic, justified by AMM pool-leg mechanics: collateral sold into the
+    pool (transfer_to_pool) plus debt asset bought from the pool (transfer_from_pool) = inventory routing, distinct from
+    Werner-style price-manipulation sandwiches.
 
-    Why this exists:
-      Manual validation showed many collateral-side H3 matches are not
-      Werner-style price-manipulation sandwiches. Instead, the bot first swaps
-      collateral into debt asset to source repayment inventory, then liquidates.
-      That pattern is still an atomic liquidation arb, but should not be counted
-      as primary Werner-aligned CONFIRMED by default.
+    In these cases the bot first swaps collateral into the debt asset to source repayment inventory, then liquidates. That is
+    still an atomic liquidation arbitrage, but it is not counted as CONFIRMED.
 
     Signal definition (pre-liq pool-leg transfers only):
       - collateral appears as transfer_to_pool (collateral sold into pool), AND
-      - debt asset appears as transfer_from_pool (debt received from pool).
-    """
+      - debt asset appears as transfer_from_pool (debt received from pool)."""
     collateral = _norm(collateral)
     debt_asset = _norm(debt_asset)
     if not collateral or not debt_asset:
@@ -1277,7 +1238,7 @@ def analyze_block(
             _hex_to_int(lg["logIndex"]) for lg in pre_liq_swaps
             if lg.get("logIndex") is not None
         ]
-        # [RESTORED-BASE EDIT] informational only — does not affect h3/h4/tier
+        # informational only — does not affect h3/h4/tier
         oracle_pool_type = _oracle_pool_type_informational(protocol, pre_liq_swaps)
 
         # Split Curve vs non-Curve swaps
@@ -1410,8 +1371,7 @@ def analyze_block(
         # Forced atomic sandwich requires the pre-liq swap to manufacture
         # the opportunity. FRONT_RUNNING (HF already < 1 at B_{i-1}) is
         # opportunistic liquidation and is rejected. BACK_RUNNING kept.
-        # NOT_IN_INDEX / missing borrower kept (same soft-keep policy as
-        # the former filter_2PA_by_health.py post-pass).
+        # NOT_IN_INDEX / missing borrower kept.
         if not borrower:
             hf_classification = "MISSING_BORROWER"
         else:
@@ -1497,7 +1457,7 @@ def analyze_block(
                 "has_flash_loan_event":     has_fl,
                 "flash_loan_provider":      fl_provider,
                 "single_tx_atomic":         True,
-                # [RESTORED-BASE EDIT] informational only, ported from later revision
+                # informational only
                 "h_oracle_pool_type_informational": oracle_pool_type,
             },
         }
@@ -1510,7 +1470,7 @@ def analyze_block(
             stats[f"suspected_reason_{suspected_reason}"] = (
                 stats.get(f"suspected_reason_{suspected_reason}", 0) + 1
             )
-        # [RESTORED-BASE EDIT] informational tally, no gating effect
+        # informational tally, no gating effect
         stats[f"oracle_pool_type_{oracle_pool_type}"] = (
             stats.get(f"oracle_pool_type_{oracle_pool_type}", 0) + 1
         )
@@ -1539,7 +1499,7 @@ def run():
 
     hf_index = load_health_factor_index(S2_5_HF_FILE)
     if not hf_index:
-        log.error("Health factor index empty — run phase2_5 / health_factor.py first")
+        log.error("Health factor index empty — run liq_health_factors.py first")
         sys.exit(1)
 
     all_block_numbers = get_all_block_numbers()
@@ -1551,7 +1511,7 @@ def run():
     log.info(f"Candidate blocks to scan: {len(candidate_blocks):,}")
 
     if len(candidate_blocks) == 0:
-        log.error("No candidate blocks found. Run phase1_event_collector.py first.")
+        log.error("No candidate blocks found. Run liq_collect_events.py first.")
         sys.exit(1)
 
     # ── Pre-run diagnostic ──────────────────────────────────────────

@@ -1,20 +1,16 @@
-"""Referee v2 (2026-10-04): window-level, role-independent, model-visible evidence checks.
+"""The fixed auditor: window-level, role-independent evidence checks on fields the model can see.
 
-Why: the frozen referee (lesson_store.DIAGNOSE_BY_LABEL / confidence_gate) rejects 53-100% of REAL
-labeled L3/L4/L6/L7 attacks even when given the ground-truth roles (it needs NFT-transfer logs and
-oracle/liquidation flags that the labeled data - and so the model - never had), and its claimed-role
-checks fail whenever the model names the wrong tx even with the right label.
-
-Each check asks: "does ANY pattern this label requires exist in the window?", using only fields the
-model sees in training and live (from/to/input selector/order/gasPrice/gas/gasUsed/status/token_transfers).
-The ground-truth 'role' field is never read. Missing data -> ABSTAIN (never veto on absent evidence).
+Each check asks: "does ANY pattern this label requires exist in the window?", using only fields the model sees in training
+and live (from/to/input selector/order/gasPrice/gas/gasUsed/status/token_transfers). Checks on the transactions named by
+the model would fail whenever the model names the wrong transaction with the right label, and checks on NFT-transfer logs or
+oracle/liquidation flags would fail on labelled windows, which do not contain them. The ground-truth 'role' field is never
+read. Missing data -> ABSTAIN (never veto on absent evidence).
 
 judge(window, label) -> ("pass" | "veto" | "abstain", reason)
   pass    = a pattern consistent with the label exists -> keep the alarm, not a confirmed mistake
-  veto    = no such pattern -> confirmed false alarm (demote to benign; usable as a training correction)
-  abstain = cannot judge from visible data -> keep the alarm, NOT a confirmed mistake, never trained on
-Thresholds below are derived from raft_splits_v19 train ground truth (see profile_labels.py / validate.py).
-"""
+  veto    = no such pattern -> confirmed false alarm
+  abstain = cannot judge from visible data -> keep the alarm, NOT a confirmed mistake
+The thresholds are derived from the labelled TRAIN windows."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

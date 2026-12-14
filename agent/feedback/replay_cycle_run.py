@@ -1,6 +1,6 @@
-"""Replay-cycle run: FROZEN fine-tuned model + tier-3 routed RAG (+ learned RAG rules via env CLEAN_LOOP_RULES
-when set) over FRESH stream windows; saves EVERY decision (full window embedded for non-benign calls).
-Copy of clean_loop_r2/audit_run.py with an explicit output path; resumable. No referee here (post.py judges)."""
+"""Replay-cycle run: FROZEN fine-tuned model + tier-3 routed knowledge (+ learned rule texts via env CLEAN_LOOP_RULES
+when set) over FRESH stream windows; saves EVERY decision (full window embedded for non-benign calls). Resumable. No
+auditor here (replay_cycle_review.py judges)."""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()

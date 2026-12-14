@@ -48,7 +48,7 @@ MINT_EVENTS_FILE       = os.path.join(OUTPUT_DIR, "raw_events_mint.json")
 BUY_CANDIDATES_FILE    = os.path.join(OUTPUT_DIR, "candidate_blocks_buy.json")
 MINT_CANDIDATES_FILE   = os.path.join(OUTPUT_DIR, "candidate_blocks_mint.json")
 
-# New output files for additional scan types
+# Output files for additional scan types
 PUNKS_EVENTS_FILE       = os.path.join(OUTPUT_DIR, "raw_events_punks.json")
 PUNKS_CANDIDATES_FILE   = os.path.join(OUTPUT_DIR, "candidate_blocks_punks.json")
 AUCTION_EVENTS_FILE     = os.path.join(OUTPUT_DIR, "raw_events_auction.json")
@@ -68,41 +68,33 @@ RETRY_BASE_DELAY = 2.0
 RETRY_MAX_DELAY  = 60.0
 
 # ─────────────────────────────────────────────────────────────
-# FIX #1: Smaller chunk sizes for dense mint windows
+# Smaller chunk sizes for dense mint windows
 # MAYC minted 10,000 tokens in ~200 blocks → extremely dense
 # Otherdeed mint also very dense (gas war)
 # Default 2000-block chunks would overflow Ankr's 10k logs/call limit
 # ─────────────────────────────────────────────────────────────
 MINT_SMALL_CHUNK_COLLECTIONS = {
-    # MAYC new range 13,113,500 → 13,118,000 = ~4,500 blocks.
-    # Still using 100-block chunks: MAYC minted 10,000 tokens in ~1 hour
+    # MAYC range 13,113,500 → 13,118,000 = ~4,500 blocks.
+    # 100-block chunks: MAYC minted 10,000 tokens in ~1 hour
     # (~300 blocks), so density is very high in the actual mint window.
     "MAYC":       100,
-    # Otherdeed new range 14,688,500 → 14,693,700 = ~5,200 blocks.
-    # Gas war block density is extreme — keep 200-block chunks.
+    # Otherdeed range 14,688,500 → 14,693,700 = ~5,200 blocks.
+    # Gas war block density is extreme, hence 200-block chunks.
     "Otherdeed":  200,
 }
 
 # ─────────────────────────────────────────────────────────────
-# FIX #2 & #3: Custom topic1 for pre‑minted collections
-# CloneX and Otherdeed mint transfers have "from" = the contract itself,
-# not the zero address. Querying with the real address filters correctly.
-# Address is left‑padded to 32 bytes as required by eth_getLogs topics.
+# Custom topic1 (= the FROM address of the Transfer event) for collections whose
+# mints are not emitted from the zero address. Address left-padded to 32 bytes as
+# required by eth_getLogs topics. Empty: CloneX is excluded from the mint pipeline,
+# and Otherdeed's public sale uses _safeMint() from address(0), so it is covered by
+# MINT_USE_ZERO_FILTER.
 # ─────────────────────────────────────────────────────────────
 MINT_FROM_TOPIC_OVERRIDE = {
-    #removed 
-    #"CloneX": "0x00000000000000000000000049cf6f5d44e70224e2e23fdcdd2c053f30ada28b",
-    # Otherdeed removed from override:
-    #   The previous override set topic1 to the Otherdeed contract address
-    #   (0x34d85c9c...), but topic1 in an ERC-721 Transfer event is the FROM
-    #   address (the token sender). For Otherdeed's public sale via _safeMint(),
-    #   from = address(0). The contract address is tx.to, not topic1.
-    #   That override was returning zero results. Otherdeed now uses
-    #   MINT_USE_ZERO_FILTER = True (standard public mint from zero address).
 }
 
 # ─────────────────────────────────────────────────────────────
-# TARGET NFT COLLECTIONS (supervisor‑approved, high demand)
+# TARGET NFT COLLECTIONS (high demand)
 # ─────────────────────────────────────────────────────────────
 NFT_COLLECTIONS_BUY = {
     "BAYC":             "0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d",
@@ -120,15 +112,12 @@ NFT_COLLECTIONS_MINT = {
     "Azuki":     "0xed5af388653567af2f388e6224dc7c4b3241c544",
     # CloneX excluded: uses migrateToken(uint256) burn-and-reveal on RTFKT ERC-1155
     # contract (0x348fc118...), not a competitive public mint. No shared resource
-    # is contested — each holder migrates their own unique vial. Confirmed on Etherscan.
+    # is contested — each holder migrates their own unique vial.
     # Otherdeed excluded: KYC-gated + ApeCoin ERC-20 payment makes it
     # structurally incompatible with mempool-displacement detection.
-    # CryptoPunks_Wrap intentionally excluded:
-    #   Wrapping an existing CryptoPunk is not a mint — no new NFT is created.
-    #   The Transfer event originates from the previous owner (not zero address),
-    #   and wrapping requires already owning the Punk, so competitive mint sniping
-    #   is impossible. Inclusion caused buy/mint index overlap and polluted the
-    #   mint pipeline with secondary-market transfers.
+    # CryptoPunks_Wrap excluded: wrapping an existing CryptoPunk is not a mint. The
+    # Transfer event originates from the previous owner (not zero address), and
+    # wrapping requires already owning the Punk, so mint sniping is impossible.
 }
 
 COLLECTION_NAMES = {}
@@ -136,7 +125,7 @@ COLLECTION_NAMES.update({v.lower(): k for k, v in NFT_COLLECTIONS_BUY.items()})
 COLLECTION_NAMES.update({v.lower(): k for k, v in NFT_COLLECTIONS_MINT.items()})
 
 # ─────────────────────────────────────────────────────────────
-# BLOCK RANGES (unchanged)
+# BLOCK RANGES
 # ─────────────────────────────────────────────────────────────
 BUY_RANGES_PER_COLLECTION = {
     "BAYC": [
@@ -212,11 +201,11 @@ MINT_RANGES_PER_COLLECTION = {
 #   Without this filter, the mint scan over those block ranges also collects
 #   secondary-market Transfer events, polluting the mint index with non-mint events.
 # ArtBlocks: same — all project mints are from zero address.
-# CloneX, Otherdeed: pre-minted by contract (handled via MINT_FROM_TOPIC_OVERRIDE).
+# CloneX: minted by its own contract; excluded from the mint pipeline.
 # CryptoPunks_Wrap: wrapping transfers are from the previous owner, not zero.
 #   CryptoPunks_Wrap is intentionally excluded from the mint pipeline entirely
 #   (wrapping an existing Punk is not a mint — no new NFT is created).
-# VERIFIED mint mechanism per collection (researched against deployed contract source):
+# Mint mechanism per collection (from the deployed contract source):
 #
 #   BAYC:    public mintApe() → OpenZeppelin _mint() → from = address(0)
 #   MAYC:    public mintMutants() → OpenZeppelin _mint() → from = address(0)
@@ -225,12 +214,8 @@ MINT_RANGES_PER_COLLECTION = {
 #   Azuki:   ERC721A _safeMint() → from = address(0)
 #   ArtBlocks: standard _safeMint() → from = address(0)
 #   CloneX:  Mint Vial burn-and-reveal; CloneX contract mints the avatar
-#            → from = CloneX contract address (0...)
-#            handled via MINT_FROM_TOPIC_OVERRIDE
+#            → from = CloneX contract address (excluded)
 #   Otherdeed: public mint() paid in APE, standard _safeMint() → from = address(0)
-#              FIX: was in MINT_FROM_TOPIC_OVERRIDE with wrong contract address as topic1.
-#              topic1 = FROM address in Transfer event, not tx.to.
-#              Moved here with True — correct filter for public sale mints.
 #   CryptoPunks_Wrap: excluded from mint pipeline entirely (wrapping ≠ minting)
 MINT_USE_ZERO_FILTER = {
     "BAYC":             True,
@@ -280,7 +265,7 @@ NOUNS_SCAN_RANGES = [
     ("NOUNS_AUCTION_POSTMERGE", 15_537_394, 16_500_000),  # post-merge extension
     ("NOUNS_AUCTION_EXT2",      16_500_000, 17_500_000),
     # Extended to block 16,500,000 (~Jan 2023) for auction analysis only.
-    # Justified: The Merge changed consensus only — EIP-1559, gas mechanics,
+    # The Merge changed consensus only — EIP-1559, gas mechanics,
     # and createBid transaction behavior are identical pre/post merge.
 ]
 
@@ -329,7 +314,7 @@ ZERO_ADDRESS_TOPIC = (
 # CRYPTOPUNKS NATIVE EVENT TOPICS
 # Contract: 0xb47e3cd837ddf8e4c57f05d70ab865de6e193bbb
 # These predate ERC-721 — no standard Transfer event is emitted.
-# All topics verified against Etherscan live transaction logs.
+# Topics checked against live transaction logs on Etherscan.
 # Source: github.com/larvalabs/cryptopunks CryptoPunksMarket.sol
 # ─────────────────────────────────────────────────────────────
 PUNK_BOUGHT_TOPIC = (
@@ -389,7 +374,7 @@ NOUNS_AUCTION_SETTLED_TOPIC = (
 # topics[1]=nounId, data=(winner, amount)
 
 # ─────────────────────────────────────────────────────────────
-# LOGGING & RATE LIMITER (unchanged)
+# LOGGING & RATE LIMITER
 # ─────────────────────────────────────────────────────────────
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 logging.basicConfig(
@@ -416,7 +401,7 @@ class RateLimiter:
             self._last = time.time()
 
 # ─────────────────────────────────────────────────────────────
-# RPC CLIENT (unchanged)
+# RPC CLIENT
 # ─────────────────────────────────────────────────────────────
 _rpc_id      = 0
 _rpc_id_lock = threading.Lock()
@@ -573,7 +558,7 @@ class EventAccumulator:
                         "hot_collections": list(hot.keys()),
                         "tx_hashes": list(self._block_txs[bn]),
                         "total_events": sum(coll_counts.values()),
-                        "competition_levels": competition_levels,   # new field
+                        "competition_levels": competition_levels,
                     }
             return result
 
@@ -672,50 +657,33 @@ def scan_collection(
     return total_found
 
 # ─────────────────────────────────────────────────────────────
-# STARTUP CLEANUP — removes contaminated events from existing files
-# without touching valid already-collected data.
+# STARTUP CLEANUP — removes out-of-scope events from existing event files
+# without touching the rest. Runs before any collection, so the merge logic
+# appends to clean files.
 #
-# Must run before any new collection so the event files are clean
-# before the incremental merge logic appends new events.
+#   1. Remove CryptoPunks_Wrap entries from raw_events_mint.json:
+#      wrapping is not a mint.
 #
-# Three cleanup operations:
-#   1. Remove CryptoPunks_Wrap entries from raw_events_mint.json
-#      Rationale: wrapping is not a mint; these events should never
-#      have been in the mint pipeline (buy/mint index overlap fix).
-#
-#   2. Remove BAYC, MAYC, Azuki entries from raw_events_mint.json
-#      Rationale: previously collected without zero-address filter,
-#      so secondary-market Transfer events in those mint-window block
-#      ranges were included. They will be re-fetched correctly with
-#      the zero-address topic1 filter applied.
-#      The checkpoint keys for those ranges are also cleared so the
-#      scanner re-fetches them.
+#   2. Remove entries of MINT_RECOLLECT_COLLECTIONS from raw_events_mint.json
+#      and clear their checkpoint keys, so that they are fetched with the
+#      zero-address topic1 filter. Without the filter, secondary-market
+#      Transfer events in the mint block ranges would be included.
 #
 #   3. Remove Otherdeed events in blocks 14_585_000 → 14_595_000
-#      from raw_events_buy.json.
-#      Rationale: that block range is the Otherdeed mint event window.
-#      During the mint, no secondary-market sales occur, so those
-#      events belong exclusively to the mint pipeline. Leaving them
-#      in the buy file would produce spurious displacement candidates.
+#      from raw_events_buy.json: that range is the Otherdeed mint window,
+#      without secondary-market sales.
 # ─────────────────────────────────────────────────────────────
 OTHERDEED_MINT_START = 14_585_000
 OTHERDEED_MINT_END   = 14_595_000
 
 CRYPTOPUNKS_WRAP_ADDR = "0xb7f7f6c52f2e2fdb1963eab30438024864c313f6"
 
-# Collections whose mint events must be re-fetched with zero-address filter.
-# Their existing entries in raw_events_mint.json are removed here so the
-# re-fetch produces a clean, filter-correct dataset.
+# Collections whose mint events must be fetched with the zero-address filter (see above).
 MINT_RECOLLECT_COLLECTIONS = {
     "BAYC":      "0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d",
     "MAYC":      "0x60e4d786628fea6478f785a6d7e704777c86a7c6",
-    "Azuki":     "0xed5af388653567af2f388e6224dc7c4b3241c544",  # ADD — range was wrong
+    "Azuki":     "0xed5af388653567af2f388e6224dc7c4b3241c544",
     "Otherdeed": "0x34d85c9cdeb23fa97cb08333b511ac86e1c4e258",
-    # CloneX removed from recollect — excluded entirely from mint pipeline
-    # Otherdeed added: previously in MINT_FROM_TOPIC_OVERRIDE with wrong topic1
-    # (contract address instead of from-address). Filter returned zero events.
-    # Now uses MINT_USE_ZERO_FILTER = True — checkpoint must be cleared so
-    # the correct zero-address filter re-fetches the Otherdeed mint range.
 }
 
 
@@ -1308,7 +1276,7 @@ def run():
     log.info(f"  -> {MINT_CANDIDATES_FILE}")
     log.info(f"  -> {PUNKS_CANDIDATES_FILE}")
     log.info(f"  -> {AUCTION_CANDIDATES_FILE}")
-    log.info("  Next step: run s2_block_fetcher.py")
+    log.info("  Next step: run nft_fetch_blocks.py")
     log.info("=" * 60)
 
 # ─────────────────────────────────────────────────────────────

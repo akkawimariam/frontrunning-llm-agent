@@ -116,7 +116,7 @@ def main():
     ap.add_argument("--test-file", default=str(_paths.TEST_FILE))
     ap.add_argument("--example-store", default=str(_paths.EXAMPLE_STORE),
                     help="TRAIN windows JSON used as the tier3 worked-example pool "
-                         "(routed retrieval -- see raft_prompt.pick_worked_examples). "
+                         "(routed retrieval -- see prompt_builder.pick_worked_examples). "
                          "Pass '' to disable examples (tier3 = heuristics+weights+MI only).")
     ap.add_argument("--base-model", default=_paths.BASE_MODEL_ID)
     ap.add_argument("--max-seq-length", type=int, default=17920)

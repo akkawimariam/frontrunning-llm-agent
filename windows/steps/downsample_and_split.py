@@ -1,37 +1,20 @@
 #!/usr/bin/env python3
 """
-downsample_and_resplit_v2.py
+downsample_and_split.py
 ================================
-EXTENDS the original downsample_and_resplit.py (which only downsampled
-Label 1 and Label 6) to support capping ANY set of labels, via a
-repeatable --label-target LABEL:TARGET argument. Needed because a real
-check of the pooled (train+val+test) label distribution showed:
+Caps the number of cases of any set of labels, via a repeatable
+--label-target LABEL:TARGET argument, and re-splits the result.
 
-    Label 0 (Displacement):       3039
-    Label 1 (Insertion):          3000
-    Label 2 (Suppression):        1486
-    Label 6 (Oracle Displacement): 3000
+Pools train+val+test, samples each capped label down to its target with a
+stratified (era x window size) sample, re-splits with split_dataset.py and
+verifies independently that no transaction crosses two splits.
 
-The user's own direct, hands-on prior experience (on an earlier, simpler
-3-class version of this task) suggested a much more even balance was
-needed for stable training. Since that experience was on a 3-class
-problem and this is now a 9-class problem, the exact prior numbers
-aren't assumed to transfer directly -- but the general direction (0/1/6
-are disproportionately large relative to the rest of the label set) is
-worth testing. This run targets --label-target 0:2000 --label-target
-1:2000 --label-target 6:2000 as a first trial, per direct discussion.
+Labels 0, 1 and 6 are much larger than the other labels and are capped at
+2,000 cases each.
 
-The ORIGINAL script only capped labels 1 and 6 (hardcoded), which
-cannot express "also cap label 0" -- hence this generalized version.
-Everything else (stratified era x window-size sampling methodology,
-pooling across train+val+test before downsampling, re-split using the
-original split_dataset.py logic, independent leak verification) is
-IDENTICAL to the original script -- only the label-selection mechanism
-was generalized from two hardcoded labels to an arbitrary list.
+USAGE:
 
-USAGE (this cycle's first trial):
-
-    py downsample_and_resplit_v2.py \
+    py downsample_and_split.py \
         --train-file final_merged_splits_v2/train_final_merged.json \
         --val-file final_merged_splits_v2/val_final_merged.json \
         --test-file final_merged_splits_v2/test_final_merged.json \
@@ -40,8 +23,7 @@ USAGE (this cycle's first trial):
         --label-target 1:2000 \
         --label-target 6:2000 \
         --n-eras 10 \
-        --seed 0
-"""
+        --seed 0"""
 import sys as _sys, pathlib as _pl  # repository bootstrap: put paths.py and all section folders on sys.path
 _sys.path.insert(0, str(next(p for p in _pl.Path(__file__).resolve().parents if (p / 'paths.py').exists())))
 import paths as _paths; _paths.add_to_sys_path()
@@ -171,10 +153,8 @@ def proportional_sample(strata, target_total, rng):
 
 
 def downsample_label(pooled_windows, label_value, target, n_eras, rng):
-    """UNCHANGED logic from the original script -- label_value is now
-    passed as whatever type norm_label() returns (int for 0-7, str for
-    "benign"), just called in a loop over an arbitrary list of
-    (label, target) pairs now instead of two hardcoded calls."""
+    """Stratified sample of one label. label_value is whatever type
+    norm_label() returns (int for 0-7, str for "benign")."""
     matching = [w for w in pooled_windows if norm_label(w) == label_value]
     other = [w for w in pooled_windows if norm_label(w) != label_value]
 
