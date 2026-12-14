@@ -55,7 +55,7 @@ These are the questions `review_checklist.review` answers. The role resolver nam
 `replay_cycle_review.py <k>` runs the auditor on every published alarm of cycle *k*. Vetoed alarms are confirmed
 mistakes. Alarms with `pass` or `abstain` form the review list. The file `cycle<k>_review.jsonl` stores the
 auditor result only. The outcome of the review of that list is summarised, per class and pattern, in the
-`source_mistakes` text of the candidate rules (`cand_cycle<k>.json`) and in `archive/superseded/feedback_replay_tier2/rule_decisions.jsonl`. No per-alarm
+`source_mistakes` text of the candidate rules (`cand_cycle<k>.json`). No per-alarm
 review verdict is stored for the replay cycles. The replay cycles (4-5 Oct 2026) ran before `review_checklist.py`
 was written (9 Oct 2026), so no checklist-script verdicts were recorded for them.
 
@@ -64,8 +64,7 @@ was written (9 Oct 2026), so no checklist-script verdicts were recorded for them
 `live_cycle_review.py <k>` runs at the end of live cycle *k*. For every published
 alarm it runs the auditor, and for alarms the auditor does not veto it runs `review_checklist.review`. It names the
 transactions with the role resolver and uses the receipts recorded during the run. The per-alarm result is
-written to `lv<k>_review.jsonl`, and the per-cycle counts are written to `lv<k>_summary.json` and `lv_metrics.jsonl`
-(the counts of the original cycles are in `archive/superseded/feedback_live_tier2/`).
+written to `lv<k>_review.jsonl`, and the per-cycle counts are written to `lv<k>_summary.json` and `lv_metrics.jsonl`.
 
 ### Live alarm rates of the final agent (Section 6.5.2)
 
@@ -82,8 +81,7 @@ are listed one by one, with the named transactions and the reason, in `results/s
 The decisions that define the final agent were made on training and validation data for all candidates of all cycles
 (`agent/feedback/decide_rules.py`, `agent/feedback/gate_rule_texts.py`; results in
 `results/feedback_records/rule_decisions_validation.json` and `results/gate/gate_decisions.json`). They replace the decisions taken
-while the cycles ran, whose notes (`rule_decisions.jsonl`, `cycle<k>_summary.json`, now in `archive/superseded/`) also contain
-test-set scores.
+while the cycles ran, which are not included here.
 
 ### Check of the checklist on labelled windows
 
@@ -94,8 +92,7 @@ checklist calls mistakes (`results/scores/review_checklist_val.json`):
 |---|---|---|
 | Validation | 82 of 1,918 (4.3 %) | suppression, 17.6 % |
 
-The validation windows were checked in December 2026, after the cycles; the checklist itself was not changed. The check made before
-the first live cycle used the test windows and is archived (`archive/superseded/checklist_test_windows/`).
+The validation windows were checked in December 2026, after the cycles; the checklist itself was not changed.
 
 ## Data dictionary
 

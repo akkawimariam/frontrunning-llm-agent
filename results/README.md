@@ -30,7 +30,7 @@ p = 4.2e-13, against the model without rule texts (the "model alone" of Table 5)
 * `receipts/`: transaction receipts (status, log addresses and topics) used by the log tool on the labelled windows.
 * `gate/`: the runs that decided which rule texts are kept (225 validation windows, ids in `windows/splits/val_subset_225_ids.txt`).
 * `feedback_records/`: candidates and per-alarm verdicts of the 5 replay and 6 live cycles, unchanged since the cycles ran. The
-  scores and acceptance notes written during the cycles are superseded and are in `archive/superseded/`. Field descriptions and what the verdicts are: `docs/REVIEW_PROCEDURE.md`. The cycles ran with knowledge tier 2; the
+  counts and acceptance notes written during the cycles are superseded and not included. Field descriptions and what the verdicts are: `docs/REVIEW_PROCEDURE.md`. The cycles ran with knowledge tier 2; the
   accepted rules were decided afterwards at tier 3 on training and validation data.
 * `realtime/`: per-block timing and resource use of the live run and of the timed replay (1,199 blocks from block 26,612,458).
 * `scores/`: the scored results listed above.

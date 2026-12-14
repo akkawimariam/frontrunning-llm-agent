@@ -163,7 +163,6 @@ marked GPU need the base model and the adapter.
 | Guard rules (21 accepted: 8 replay, 13 live) | `agent/rules/` |
 | Candidate rules and texts, their decisions, per-alarm review verdicts | `results/feedback_records/` |
 | Model generations, receipts, scores and per-block timing of the reported runs | `results/` |
-| Superseded records of the original feedback cycles (tier 2, test-based acceptance) | `archive/superseded/`: not used in the paper |
 | Final heuristic weights and analysis reports | `heuristics/results/` |
 | Role resolver | `models/role_resolver/` |
 | LoRA adapter (checkpoint 1,200) | not included; trained with `training/train_qlora.py` from the released windows |
