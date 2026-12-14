@@ -1,6 +1,6 @@
 # Final QLoRA configuration (Section 4.3.2). Read by training/train_qlora.py, which passes every key to
 # training/qlora_trainer.py as --<key> (underscores become dashes). These are the exact values of the run
-# whose checkpoint (step 1,200, lowest validation loss) is the released adapter.
+# whose checkpoint (step 1,200, lowest validation loss) is the reported adapter.
 
 model_id: meta-llama/Llama-3.2-3B-Instruct     # base model, loaded in 4-bit (QLoRA), FlashAttention-2
 use_flash_attention_2: true

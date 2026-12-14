@@ -77,8 +77,9 @@ Zhang et al. (2023). Obtain them from those sources; `dataset/enrich_classic_lab
 `dataset/build_unified_dataset.py` merges them with the mined types into the 212,605-entry unified dataset. The
 training windows of L0-L2 used by the model are included in `training_windows.zip`.
 
-## LoRA adapter (Zenodo)
+## LoRA adapter (not included)
 
 `lora_adapter/` (98 MB): `adapter_config.json`, `adapter_model.safetensors`, tokenizer files and chat template of
 the fine-tuned model (checkpoint 1,200, the lowest validation loss). Base model:
-`meta-llama/Llama-3.2-3B-Instruct`. Available on Zenodo: [DOI to be added]; place the files in `models/adapter/`.
+`meta-llama/Llama-3.2-3B-Instruct`. It is not part of this repository or of the
+Zenodo record; `training/train_qlora.py` trains it from `training_windows.zip`. Place the files in `models/adapter/`.

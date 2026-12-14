@@ -18,15 +18,23 @@ For brevity, all eight classes are called attack classes, without implying that 
 | False alarms on benign windows, same systems | 17.3 % / 4.0 % / 3.8 % |
 | Live run, 1,199 blocks: mean decision time / blocks decided within 12 s | 7.9 s / 94.7 % |
 
-**Citation** (placeholder, to be completed on publication)
+**Citation** (the journal reference will follow on publication)
 
 ```bibtex
-@article{akkawi_frontrunning_llm_agent,
+@unpublished{akkawi_frontrunning_llm_agent,
   title   = {Detecting Front-Running and Related Transaction-Ordering Attacks on Ethereum with Large Language Models: A Retrieval-Augmented Real-Time Agent},
   author  = {Akkawi, Mariam and Mershad, Khaleel},
-  journal = {Blockchain: Research and Applications},
-  year    = {TBD},
-  doi     = {TBD}
+  note    = {Preprint},
+  year    = {2026}
+}
+
+@misc{akkawi2026mined,
+  title     = {Mined front-running attacks on Ethereum: {NFT} and lending liquidation types ({L3}--{L7})},
+  author    = {Akkawi, Mariam and Mershad, Khaleel},
+  publisher = {Zenodo},
+  year      = {2026},
+  doi       = {10.5281/zenodo.24691756},
+  note      = {[dataset]}
 }
 ```
 
@@ -92,8 +100,10 @@ Data and model files:
 python -c "import zipfile; zipfile.ZipFile('data/training_windows.zip').extractall('data')"
 ```
 
-The mined cases are on Zenodo: [10.5281/zenodo.24691756](https://doi.org/10.5281/zenodo.24691756). The LoRA adapter will be released on Zenodo (DOI to be added); put the adapter files in
-`models/adapter/`. The trained role resolver is in `models/role_resolver/`.
+The mined cases are on Zenodo: [10.5281/zenodo.24691756](https://doi.org/10.5281/zenodo.24691756). The LoRA adapter is not
+part of this repository or of the Zenodo record: `training/train_qlora.py` trains it from the released windows; put the
+adapter files in `models/adapter/`. Without it, Tables 5-9 can still be recomputed from the stored outputs in
+`results/`. The trained role resolver is in `models/role_resolver/`.
 
 Everything a run writes (mining outputs, model generations, receipt caches, results, figures) goes to `work/`,
 which is not part of the repository.
@@ -154,7 +164,7 @@ marked GPU need the base model and the adapter.
 | Model generations, receipts, scores and per-block timing of the reported runs | `results/` |
 | Final heuristic weights and analysis reports | `heuristics/results/` |
 | Role resolver | `models/role_resolver/` |
-| LoRA adapter (checkpoint 1,200) | Zenodo: [DOI to be added] |
+| LoRA adapter (checkpoint 1,200) | not included; trained with `training/train_qlora.py` from the released windows |
 | Cases of the five new patterns (11,389 entries) | Zenodo: [10.5281/zenodo.24691756](https://doi.org/10.5281/zenodo.24691756) |
 | Classic types L0-L2 | not redistributed: from Torres et al. and Zhang et al., merged by `dataset/build_unified_dataset.py` |
 
@@ -167,7 +177,7 @@ The labels describe on-chain behaviour, not intent, and should not be used to ac
 * **Code:** MIT (`LICENSE`).
 * **Data** (training windows, splits, verification results, knowledge base, heuristic results, stored results, mined cases on
   Zenodo): CC BY 4.0 (`DATA_LICENSE.md`).
-* **Fine-tuned adapter** (Zenodo): a derivative of Llama 3.2, distributed under the Llama 3.2 Community License
+* **Fine-tuned adapter** (not included): any adapter trained with this code is a derivative of Llama 3.2, under the Llama 3.2 Community License
   and its Acceptable Use Policy. Built with Llama.
 * The labels of the classic types (displacement, insertion, suppression) build on the datasets of Torres et al.
   (USENIX Security 2021) and Zhang et al. (2023); please cite them as well.

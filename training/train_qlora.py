@@ -1,7 +1,7 @@
 """Fine-tune Llama-3.2-3B-Instruct with QLoRA (Section 4.3), final configuration only.
 
 Reads configs/training.yaml and runs training/qlora_trainer.py with exactly those arguments, under the same
-watchdog that produced the released adapter: if the run stalls (no new step for 45 min, or two consecutive
+watchdog that produced the reported adapter: if the run stalls (no new step for 45 min, or two consecutive
 20-step intervals slower than 20 min) the trainer is killed and resumed from its latest checkpoint.
 
 * input: data/training_windows/{train,val}_raft.json (each row carries its knowledge tier, raft_tier)
@@ -9,7 +9,7 @@ watchdog that produced the released adapter: if the run stalls (no new step for 
   token transfers per non-role transaction (rag/prompt_format.py, training/window_filtering.py)
 * loss: training/loss.py (0.35 x label + 0.65 x role, explanation masked out)
 * output: <output_dir>/checkpoint-*, and <output_dir>_final_adapter = the checkpoint with the lowest
-  validation loss (checkpoint-1200 in the reported run; identical to models/adapter on Zenodo)
+  validation loss (checkpoint-1200 in the reported run; used as models/adapter)
 
 usage: python training/train_qlora.py [--config configs/training.yaml] [--no-watchdog] [--dry-run]
 """

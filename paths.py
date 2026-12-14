@@ -9,7 +9,7 @@ Layout of the defaults
 ----------------------
 REPO        the repository root (this file's folder)
 DATA        unpacked ``data/training_windows.zip`` (train/val/test windows)
-MODELS      trained artefacts: ``adapter/`` (LoRA, from Zenodo), ``role_resolver/``
+MODELS      trained artefacts: ``adapter/`` (LoRA, from training/train_qlora.py), ``role_resolver/``
 WORK        everything a run produces or caches: model outputs, receipts,
             RPC recordings, feedback-loop cycle state, mining outputs
 """
